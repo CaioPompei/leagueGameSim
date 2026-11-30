@@ -1,14 +1,15 @@
 name: Extension
 
-# Compile check for the GDExtension on Android (where the MediaCodec video encoder lives) and the
-# unit test of the encoder's RGB -> YUV conversion. The full APK is built by "Release APK".
+# Compile check for the GDExtension on Android (where the MediaCodec video encoder lives), the unit
+# test of the encoder's RGB -> YUV conversion and the audio tests (planner, offline mixer, loudness,
+# real matches mixed with the clips in app/audio). The full APK is built by "Release APK".
 
 on:
   push:
     branches: [main]
-    paths: ["extension/**", "sim-core/**", ".gitmodules", ".github/workflows/extension.yml"]
+    paths: ["extension/**", "sim-core/**", "app/audio/**", ".gitmodules", ".github/workflows/extension.yml"]
   pull_request:
-    paths: ["extension/**", "sim-core/**", ".gitmodules", ".github/workflows/extension.yml"]
+    paths: ["extension/**", "sim-core/**", "app/audio/**", ".gitmodules", ".github/workflows/extension.yml"]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +31,17 @@ jobs:
       - uses: actions/checkout@v5
       - run: c++ -std=c++17 -O2 -Wall -Wextra -Werror -I extension/src extension/tests/yuv_test.cpp -o yuv_test
       - run: ./yuv_test
+
+  audio:
+    name: Audio tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: git submodule update --init third_party/box2d
+      - run: cmake -S extension/tests -B build/ext-tests -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/ext-tests -j"$(nproc)" --target audio_test
+      - run: ./build/ext-tests/audio_test
 
   android:
     name: GDExtension · Android arm64

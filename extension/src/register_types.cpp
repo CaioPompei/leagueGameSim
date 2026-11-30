@@ -1,4 +1,5 @@
 #include "arena_sim.h"
+#include "match_audio.h"
 #include "video_encoder.h"
 
 #include <gdextension_interface.h>
@@ -12,6 +13,7 @@ static void initialize_arena_module(ModuleInitializationLevel level) {
 	if (level != MODULE_INITIALIZATION_LEVEL_SCENE) return;
 	GDREGISTER_CLASS(ArenaSim);
 	GDREGISTER_CLASS(VideoEncoder);
+	GDREGISTER_CLASS(MatchAudio);
 }
 
 static void uninitialize_arena_module(ModuleInitializationLevel level) {
