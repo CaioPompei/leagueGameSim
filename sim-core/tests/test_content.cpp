@@ -141,7 +141,8 @@ const char* kCompetitor = R"({
 	"stats": {"speed": 3.5},
 	"personality": {"aggression": 0.9, "caution": 0.1, "reaction": 0.2, "chaos": 0.3},
 	"character": {"archetype": "bully", "traits": {"ego": 0.9, "grudge": 0.7, "pettiness": 0.4},
-	              "quirks": ["spins_when_winning"], "voice": {"style": "loud", "catchphrases": ["Sai da frente!"]}}
+	              "quirks": ["spins_when_winning"], "voice": {"timbre": "deep", "pitch": -0.3, "speed": 1.2, "style": "loud", "catchphrases": ["Sai da frente!"]},
+	              "evolution": {"maxDrift": 0.15, "locked": ["aggression"]}}
 })";
 
 void testBuiltinContentLoads() {

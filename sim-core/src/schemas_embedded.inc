@@ -447,6 +447,23 @@ R"SCHEMA({
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "timbre": {
+              "description": "Voice colour (e.g. squeaky, deep, robotic).",
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{1,32}$"
+            },
+            "pitch": {
+              "description": "-1 low .. 1 high.",
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "speed": {
+              "description": "Speaking rate, 1 = normal.",
+              "type": "number",
+              "minimum": 0.5,
+              "maximum": 2
+            },
             "style": {
               "description": "Speech style for bubbles.",
               "type": "string",
@@ -459,6 +476,30 @@ R"SCHEMA({
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 60
+              }
+            }
+          },
+          "description": "Voice for speech bubbles and generated audio."
+        },
+        "evolution": {
+          "description": "How the personality may drift during a season (applied by the season, not stored here).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxDrift": {
+              "description": "Largest change per season as a fraction of the base value (design: 0.15).",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.15
+            },
+            "locked": {
+              "description": "Traits that never drift.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z)SCHEMA"
+R"SCHEMA(A-Z0-9]{0,31}$"
               }
             }
           }
