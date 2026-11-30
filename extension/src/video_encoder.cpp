@@ -5,7 +5,9 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -51,6 +53,10 @@ constexpr int32_t kColorFormatYUV420SemiPlanar = 21;    // NV12
 constexpr int32_t kAvcProfileHigh = 8;
 constexpr int32_t kAvcLevel42 = 0x2000;                 // 1080p at 60 fps
 constexpr int64_t kDrainTimeoutUs = 5'000'000;
+constexpr const char* kAudioMime = "audio/mp4a-latm";
+constexpr int32_t kAacProfileLC = 2;
+constexpr int kAudioChunkFrames = 1024;  // one AAC frame per input buffer
+constexpr size_t kMaxPendingPackets = 600; // packets held while waiting for the other track's format
 
 // Entry points added after API 24 (the app's minSdk) are resolved at runtime, so the library still
 // loads on Android 7 and simply falls back to the buffer path there.
@@ -173,6 +179,28 @@ struct VideoEncoder::Impl {
 	bool muxer_started = false;
 	bool got_eos = false;
 	ANativeWindow* window = nullptr;
+
+	// Packets written before the muxer could start (it needs every track's format first).
+	struct Pending {
+		bool audio = false;
+		std::vector<uint8_t> data;
+		AMediaCodecBufferInfo info = {};
+	};
+	std::vector<Pending> pending;
+
+	// Audio (AAC-LC), from 16-bit interleaved PCM handed over before begin()
+	std::vector<int16_t> pcm;
+	int audio_rate = 48000;
+	int audio_channels = 2;
+	int audio_bitrate = 192000;
+	AMediaCodec* acodec = nullptr;
+	ssize_t atrack = -1;
+	bool aeos = false;
+	int64_t afed = 0;  // PCM frames queued to the encoder
+	int64_t asamples = 0;
+	int64_t abytes = 0;
+	int32_t aenc_delay = -1;
+	std::string audio_error;
 
 	// EGL (surface path)
 	EGLDisplay display = EGL_NO_DISPLAY;
@@ -387,12 +415,22 @@ struct VideoEncoder::Impl {
 		}
 	}
 
+	void release_audio() {
+		if (acodec) {
+			AMediaCodec_stop(acodec);
+			AMediaCodec_delete(acodec);
+			acodec = nullptr;
+		}
+	}
+
 	void release() {
 		release_egl();
 		if (codec) {
 			AMediaCodec_stop(codec);
 		}
 		release_codec();
+		release_audio();
+		pending.clear();
 		if (muxer) {
 			if (muxer_started) AMediaMuxer_stop(muxer);
 			AMediaMuxer_delete(muxer);
@@ -434,6 +472,11 @@ struct VideoEncoder::Impl {
 		frames = samples = bytes = push_us = drain_us = finish_us = 0;
 		track = -1;
 		got_eos = false;
+		atrack = -1;
+		aeos = false;
+		afed = asamples = abytes = 0;
+		aenc_delay = -1;
+		audio_error.clear();
 		if (width <= 0 || height <= 0 || (width & 1) || (height & 1)) {
 			fail("width and height must be positive and even");
 			return false;
@@ -486,10 +529,187 @@ struct VideoEncoder::Impl {
 			release();
 			return false;
 		}
+		if (!pcm.empty()) open_audio();
 		active = true;
 		UtilityFunctions::print(String("VideoEncoder: ") + String(codec_name.c_str()) + (surface ? " surface" : " buffer") +
 				" " + String::num_int64(enc_w) + "x" + String::num_int64(enc_h) + (rotated ? " (rotated)" : "") +
-				" profile " + String::num_int64(profile) + " color " + String::num_int64(color_format));
+				" profile " + String::num_int64(profile) + " color " + String::num_int64(color_format) +
+				(acodec ? " + AAC " + String::num_int64(audio_rate) + " Hz" : String(audio_error.empty() ? "" : " (no audio: ") +
+						String(audio_error.c_str()) + (audio_error.empty() ? "" : ")")));
+		return true;
+	}
+
+	// Audio failures never stop the export: the video is still written, without sound.
+	void audio_failed(const std::string& msg) {
+		audio_error = msg;
+		UtilityFunctions::push_warning(String("VideoEncoder audio: ") + String(msg.c_str()));
+		release_audio();
+		atrack = -1;
+		std::vector<Pending> keep;
+		for (Pending& p : pending) {
+			if (!p.audio) keep.push_back(std::move(p));
+		}
+		pending.swap(keep);
+	}
+
+	void open_audio() {
+		AMediaCodec* c = AMediaCodec_createEncoderByType(kAudioMime);
+		if (!c) {
+			audio_failed("no AAC encoder on this device");
+			return;
+		}
+		AMediaFormat* f = AMediaFormat_new();
+		AMediaFormat_setString(f, "mime", kAudioMime);
+		AMediaFormat_setInt32(f, "sample-rate", audio_rate);
+		AMediaFormat_setInt32(f, "channel-count", audio_channels);
+		AMediaFormat_setInt32(f, "bitrate", audio_bitrate);
+		AMediaFormat_setInt32(f, "aac-profile", kAacProfileLC);
+		AMediaFormat_setInt32(f, "max-input-size", kAudioChunkFrames * audio_channels * 2 * 2);
+		const media_status_t st = AMediaCodec_configure(c, f, nullptr, nullptr, AMEDIACODEC_CONFIGURE_FLAG_ENCODE);
+		AMediaFormat_delete(f);
+		if (st != AMEDIA_OK || AMediaCodec_start(c) != AMEDIA_OK) {
+			AMediaCodec_delete(c);
+			audio_failed("the AAC encoder rejected 48 kHz stereo");
+			return;
+		}
+		acodec = c;
+	}
+
+	int64_t audio_total() const { return static_cast<int64_t>(pcm.size()) / audio_channels; }
+
+	// Starts the muxer once every track has its format, then writes what was held back.
+	bool maybe_start_muxer() {
+		if (muxer_started || track < 0 || (acodec && atrack < 0)) return true;
+		if (AMediaMuxer_start(muxer) != AMEDIA_OK) {
+			fail("muxer rejected the encoders' output formats");
+			return false;
+		}
+		muxer_started = true;
+		for (Pending& p : pending) {
+			AMediaMuxer_writeSampleData(muxer, p.audio ? atrack : track, p.data.data(), &p.info);
+		}
+		pending.clear();
+		pending.shrink_to_fit();
+		return true;
+	}
+
+	void write_packet(bool audio, const uint8_t* buf, const AMediaCodecBufferInfo& info) {
+		if (muxer_started) {
+			AMediaMuxer_writeSampleData(muxer, audio ? atrack : track, buf, &info);
+			return;
+		}
+		Pending p;
+		p.audio = audio;
+		p.data.assign(buf + info.offset, buf + info.offset + info.size);
+		p.info = info;
+		p.info.offset = 0;
+		pending.push_back(std::move(p));
+		// The audio encoder never announced its format: give up on audio rather than hold the video.
+		if (pending.size() > kMaxPendingPackets && acodec && atrack < 0 && track >= 0) {
+			audio_failed("the AAC encoder produced no output format");
+			maybe_start_muxer();
+		}
+	}
+
+	bool drain_audio(bool until_eos) {
+		if (!acodec) return true;
+		const int64_t t0 = now_us();
+		while (acodec && !aeos) {
+			AMediaCodecBufferInfo info = {};
+			const ssize_t idx = AMediaCodec_dequeueOutputBuffer(acodec, &info, until_eos ? 10000 : 0);
+			if (idx >= 0) {
+				if ((info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
+					size_t cap = 0;
+					uint8_t* buf = AMediaCodec_getOutputBuffer(acodec, idx, &cap);
+					if (buf) {
+						write_packet(true, buf, info);
+						abytes += info.size;
+						++asamples;
+					}
+				}
+				if (acodec) AMediaCodec_releaseOutputBuffer(acodec, idx, false);
+				if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) aeos = true;
+			} else if (idx == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
+				AMediaFormat* f = AMediaCodec_getOutputFormat(acodec);
+				int32_t d = 0;
+				if (AMediaFormat_getInt32(f, "encoder-delay", &d)) aenc_delay = d;
+				if (!muxer_started) atrack = AMediaMuxer_addTrack(muxer, f);
+				AMediaFormat_delete(f);
+				if (atrack < 0) {
+					audio_failed("muxer rejected the AAC format");
+					return maybe_start_muxer();
+				}
+				if (!maybe_start_muxer()) return false;
+			} else if (idx == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
+				continue;
+			} else {
+				if (!until_eos) break;
+				if (now_us() - t0 > kDrainTimeoutUs) {
+					audio_failed("timed out waiting for the AAC encoder to finish");
+					return maybe_start_muxer();
+				}
+			}
+		}
+		return true;
+	}
+
+	// Queues PCM up to frame `until` (exclusive). Non-blocking unless `block`.
+	bool feed_audio(int64_t until, bool block) {
+		until = std::min(until, audio_total());
+		const int64_t t0 = now_us();
+		while (acodec && afed < until) {
+			const ssize_t idx = AMediaCodec_dequeueInputBuffer(acodec, block ? 2000 : 0);
+			if (idx < 0) {
+				if (!drain_audio(false)) return false;
+				if (!block) break;
+				if (now_us() - t0 > kDrainTimeoutUs) {
+					audio_failed("timed out waiting for an AAC input buffer");
+					return maybe_start_muxer();
+				}
+				continue;
+			}
+			size_t cap = 0;
+			uint8_t* buf = AMediaCodec_getInputBuffer(acodec, idx, &cap);
+			const int64_t frame_bytes = audio_channels * 2;
+			const int64_t n = std::min<int64_t>({ until - afed, kAudioChunkFrames, static_cast<int64_t>(cap) / frame_bytes });
+			if (!buf || n <= 0) {
+				AMediaCodec_queueInputBuffer(acodec, idx, 0, 0, 0, 0);
+				audio_failed("AAC input buffer too small");
+				return maybe_start_muxer();
+			}
+			std::memcpy(buf, pcm.data() + afed * audio_channels, static_cast<size_t>(n * frame_bytes));
+			const uint64_t pts = static_cast<uint64_t>(afed * 1000000LL / audio_rate);
+			AMediaCodec_queueInputBuffer(acodec, idx, 0, static_cast<size_t>(n * frame_bytes), pts, 0);
+			afed += n;
+			if (!drain_audio(false)) return false;
+		}
+		return drain_audio(false);
+	}
+
+	// Keeps the audio a little ahead of the last video frame so both tracks interleave in the file.
+	bool feed_audio_for_frame(int64_t frame_index) {
+		if (!acodec) return true;
+		const int64_t until = (frame_index + 1) * audio_rate / fps + audio_rate / 10;
+		return feed_audio(until, false);
+	}
+
+	bool finish_audio(int64_t video_frames) {
+		if (!acodec) return true;
+		const int64_t until = std::min(audio_total(), video_frames * audio_rate / fps);
+		if (!feed_audio(until, true)) return false;
+		if (!acodec) return true;
+		const int64_t t0 = now_us();
+		ssize_t idx = -1;
+		while (acodec && (idx = AMediaCodec_dequeueInputBuffer(acodec, 2000)) < 0) {
+			if (!drain_audio(false)) return false;
+			if (now_us() - t0 > kDrainTimeoutUs) {
+				audio_failed("timed out signalling the end of the audio");
+				return maybe_start_muxer();
+			}
+		}
+		if (!acodec) return true;
+		AMediaCodec_queueInputBuffer(acodec, idx, 0, 0, static_cast<uint64_t>(afed * 1000000LL / audio_rate),
+				AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM);
 		return true;
 	}
 
@@ -501,7 +721,7 @@ struct VideoEncoder::Impl {
 			const ssize_t idx = AMediaCodec_dequeueOutputBuffer(codec, &info, until_eos ? 10000 : 0);
 			if (idx >= 0) {
 				if ((info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
-					if (!muxer_started) {
+					if (track < 0) {
 						fail("encoder produced data before its output format");
 						AMediaCodec_releaseOutputBuffer(codec, idx, false);
 						return false;
@@ -509,7 +729,7 @@ struct VideoEncoder::Impl {
 					size_t cap = 0;
 					uint8_t* buf = AMediaCodec_getOutputBuffer(codec, idx, &cap);
 					if (buf) {
-						AMediaMuxer_writeSampleData(muxer, track, buf, &info);
+						write_packet(false, buf, info);
 						bytes += info.size;
 						++samples;
 					}
@@ -521,13 +741,15 @@ struct VideoEncoder::Impl {
 				}
 			} else if (idx == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
 				AMediaFormat* f = AMediaCodec_getOutputFormat(codec);
-				track = AMediaMuxer_addTrack(muxer, f);
+				track = muxer_started ? -1 : AMediaMuxer_addTrack(muxer, f);
 				AMediaFormat_delete(f);
-				if (track < 0 || AMediaMuxer_start(muxer) != AMEDIA_OK) {
+				if (track < 0) {
 					fail("muxer rejected the encoder's output format");
 					return false;
 				}
-				muxer_started = true;
+				// The AAC encoder only announces its format after its first input.
+				if (acodec && atrack < 0 && !feed_audio(audio_rate / 10, false)) return false;
+				if (!maybe_start_muxer()) return false;
 			} else if (idx == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
 				continue;
 			} else {
@@ -575,7 +797,7 @@ struct VideoEncoder::Impl {
 			fail("eglSwapBuffers failed: " + std::to_string(swap_err));
 			return false;
 		}
-		return drain(false);
+		return drain(false) && feed_audio_for_frame(frame_index);
 	}
 
 	bool push_image(const uint8_t* data, int bpp, int64_t frame_index) {
@@ -608,7 +830,7 @@ struct VideoEncoder::Impl {
 			fail("queueInputBuffer failed");
 			return false;
 		}
-		return drain(false);
+		return drain(false) && feed_audio_for_frame(frame_index);
 	}
 
 	bool finish() {
@@ -627,7 +849,13 @@ struct VideoEncoder::Impl {
 			}
 		}
 		if (!ok && error.empty()) fail("could not signal end of stream");
+		if (ok) ok = finish_audio(frames);
 		if (ok) ok = drain(true);
+		if (ok) ok = drain_audio(true);
+		if (ok && !muxer_started) {
+			fail("the muxer never started");
+			ok = false;
+		}
 		if (ok && samples == 0) {
 			fail("no frames were encoded");
 			ok = false;
@@ -646,6 +874,12 @@ struct VideoEncoder::Impl {
 	int enc_w = 0, enc_h = 0, color_format = 0, profile = 0, stride = 0, slice_height = 0;
 	std::string codec_name, error;
 	int64_t frames = 0, samples = 0, bytes = 0, push_us = 0, drain_us = 0, finish_us = 0;
+	std::vector<int16_t> pcm;
+	int audio_rate = 48000, audio_channels = 2, audio_bitrate = 192000;
+	void* acodec = nullptr;
+	int64_t asamples = 0, abytes = 0;
+	int32_t aenc_delay = -1;
+	std::string audio_error;
 
 	bool begin(const std::string&, int) {
 		error = "the native encoder is only available on Android";
@@ -675,6 +909,28 @@ bool VideoEncoder::begin(const String& path, int width, int height, int fps, int
 	impl_->fps = fps > 0 ? fps : 60;
 	impl_->bitrate = bitrate > 0 ? bitrate : 12'000'000;
 	return impl_->begin(std::string(path.utf8().get_data()), input_mode);
+}
+
+bool VideoEncoder::set_audio(const PackedByteArray& pcm, int sample_rate, int channels, int bitrate) {
+	if (impl_->active) {
+		impl_->error = "set_audio must be called before begin";
+		return false;
+	}
+	if (channels < 1 || channels > 2 || sample_rate <= 0 || (pcm.size() % (2 * channels)) != 0) {
+		impl_->error = "audio must be 16-bit PCM, mono or stereo";
+		return false;
+	}
+	impl_->pcm.resize(static_cast<size_t>(pcm.size() / 2));
+	if (!impl_->pcm.empty()) std::memcpy(impl_->pcm.data(), pcm.ptr(), impl_->pcm.size() * 2);
+	impl_->audio_rate = sample_rate;
+	impl_->audio_channels = channels;
+	impl_->audio_bitrate = bitrate > 0 ? bitrate : 192000;
+	return true;
+}
+
+void VideoEncoder::clear_audio() {
+	impl_->pcm.clear();
+	impl_->pcm.shrink_to_fit();
 }
 
 bool VideoEncoder::push_texture(int64_t gl_texture, int64_t frame_index) {
@@ -723,6 +979,10 @@ Dictionary VideoEncoder::finish() {
 	info["samples"] = impl_->samples;
 	info["bytes"] = impl_->bytes;
 	info["finish_ms"] = impl_->finish_us / 1000.0;
+	info["audio_samples"] = impl_->asamples;
+	info["audio_bytes"] = impl_->abytes;
+	info["audio_encoder_delay"] = impl_->aenc_delay;
+	info["audio_error"] = String(impl_->audio_error.c_str());
 	return info;
 }
 
@@ -748,6 +1008,10 @@ Dictionary VideoEncoder::get_info() const {
 	d["bytes"] = impl_->bytes;
 	d["push_ms"] = impl_->push_us / 1000.0;
 	d["drain_ms"] = impl_->drain_us / 1000.0;
+	d["audio"] = impl_->acodec != nullptr || impl_->asamples > 0;
+	d["audio_rate"] = impl_->audio_rate;
+	d["audio_channels"] = impl_->audio_channels;
+	d["audio_bitrate"] = impl_->audio_bitrate;
 	return d;
 }
 
@@ -755,6 +1019,9 @@ void VideoEncoder::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_supported"), &VideoEncoder::is_supported);
 	ClassDB::bind_method(D_METHOD("begin", "path", "width", "height", "fps", "bitrate", "input_mode"), &VideoEncoder::begin,
 			DEFVAL(60), DEFVAL(12000000), DEFVAL(0));
+	ClassDB::bind_method(D_METHOD("set_audio", "pcm", "sample_rate", "channels", "bitrate"), &VideoEncoder::set_audio,
+			DEFVAL(48000), DEFVAL(2), DEFVAL(192000));
+	ClassDB::bind_method(D_METHOD("clear_audio"), &VideoEncoder::clear_audio);
 	ClassDB::bind_method(D_METHOD("push_texture", "gl_texture", "frame_index"), &VideoEncoder::push_texture);
 	ClassDB::bind_method(D_METHOD("push_image", "image", "frame_index"), &VideoEncoder::push_image);
 	ClassDB::bind_method(D_METHOD("finish"), &VideoEncoder::finish);
