@@ -35,6 +35,7 @@ endif()
 
 add_executable(arena_tests tests/test_main.cpp)
 target_link_libraries(arena_tests PRIVATE arena_core)
+target_compile_definitions(arena_tests PRIVATE ARENA_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden_hashes.txt")
 
 add_executable(arena_cli tools/arena_cli.cpp)
 target_link_libraries(arena_cli PRIVATE arena_core)
