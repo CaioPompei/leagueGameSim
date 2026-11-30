@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "match.schema.json",
+  "title": "Match",
+  "description": "One match. It only stores references and the seed, so it fits in a few KB and replays bit for bit with the same engine version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "type", "id", "version", "engineVersion", "seed", "mode", "arena", "competitors"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/editorSchema" },
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "type": { "const": "match" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "version": { "$ref": "common.schema.json#/$defs/version" },
+    "authorId": { "$ref": "common.schema.json#/$defs/authorId" },
+    "name": { "$ref": "common.schema.json#/$defs/name" },
+    "tags": { "$ref": "common.schema.json#/$defs/tags" },
+    "engineVersion": { "description": "Engine that plays this match. Another engine version may play it differently.", "type": "integer", "minimum": 1 },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "mode": { "$ref": "common.schema.json#/$defs/ref" },
+    "arena": { "$ref": "common.schema.json#/$defs/ref" },
+    "competitors": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/ref" }
+    },
+    "teams": {
+      "description": "Optional team number per competitor (same order). Teammates never target each other.",
+      "type": "array",
+      "maxItems": 16,
+      "items": { "type": "integer", "minimum": 0, "maximum": 15 }
+    },
+    "params": {
+      "description": "Overrides for the parameters the mode exposes, within their limits.",
+      "type": "object",
+      "propertyNames": { "$ref": "game-mode.schema.json#/$defs/paramName" },
+      "additionalProperties": { "type": "number" }
+    },
+    "videoPreset": { "$ref": "common.schema.json#/$defs/ref" },
+    "meta": {
+      "description": "Shown in the video; never affects the simulation.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "maxLength": 60 },
+        "subtitle": { "type": "string", "maxLength": 80 },
+        "season": { "type": "integer", "minimum": 1 },
+        "episode": { "type": "integer", "minimum": 1 },
+        "createdAt": { "description": "ISO 8601.", "type": "string", "maxLength": 40 }
+      }
+    },
+    "result": {
+      "description": "Filled in after the match is played; used to check that a replay is identical.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticks", "winner", "ranking", "stateHash"],
+      "properties": {
+        "ticks": { "type": "integer", "minimum": 0 },
+        "winner": { "description": "Index into competitors.", "type": "integer", "minimum": -1 },
+        "ranking": { "description": "Competitor indices, first place first.", "type": "array", "items": { "type": "integer", "minimum": 0 } },
+        "stateHash": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "excitement": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    }
+  }
+}

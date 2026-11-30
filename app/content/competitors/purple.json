@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../sim-core/schemas/competitor.schema.json",
+  "schemaVersion": 1,
+  "type": "competitor",
+  "id": "purple",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Purple",
+  "look": {
+    "shape": "circle",
+    "color": "#8e4ec6",
+    "face": "default"
+  },
+  "body": {
+    "size": 0.45,
+    "density": 1,
+    "bounce": 0.3,
+    "friction": 0.4
+  },
+  "stats": {
+    "speed": 3,
+    "accel": 1
+  },
+  "personality": {
+    "aggression": 0.65,
+    "caution": 0.55,
+    "reaction": 0.25,
+    "chaos": 0.35,
+    "greed": 0.5
+  },
+  "character": {
+    "archetype": "rival"
+  }
+}

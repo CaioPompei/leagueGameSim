@@ -2,6 +2,7 @@
 
 #include "arena/presets.h"
 #include "arena/simulation.h"
+#include "check.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -13,17 +14,11 @@
 
 using namespace arena;
 
+// tests/test_content.cpp
+std::vector<std::pair<const char*, std::function<void()>>> contentTestList();
+std::vector<std::string> contentGoldenLines();
+
 namespace {
-
-int g_failures = 0;
-
-#define CHECK(cond)                                                                    \
-	do {                                                                               \
-		if (!(cond)) {                                                                 \
-			std::printf("    FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);            \
-			++g_failures;                                                              \
-		}                                                                              \
-	} while (0)
 
 constexpr uint32_t kMaxTicks = 60u * 200u;
 
@@ -132,11 +127,13 @@ std::string goldenLine(ModeKind m) {
 void testGoldenHashes() {
 	std::vector<std::string> actual;
 	for (ModeKind m : kModes) actual.push_back(goldenLine(m));
+	for (const auto& l : contentGoldenLines()) actual.push_back(l);
 
 	const char* update = std::getenv("ARENA_UPDATE_GOLDEN");
 	if (update && update[0] == '1') {
 		std::ofstream out(ARENA_GOLDEN_FILE);
 		out << "# mode ticks winner state_hash  (preset: 6 competitors, seed 12345)\n";
+		out << "# content:<match> lines play app/content/matches through the content library.\n";
 		out << "# Regenerate with ARENA_UPDATE_GOLDEN=1 ./arena_tests and bump kEngineVersion.\n";
 		for (const auto& l : actual) out << l << "\n";
 		std::printf("    wrote %s\n", ARENA_GOLDEN_FILE);
@@ -162,6 +159,7 @@ void testGoldenHashes() {
 } // namespace
 
 int main() {
+	const auto contentTests = contentTestList();
 	const std::vector<std::pair<const char*, std::function<void()>>> tests = {
 		{"same seed -> same match", testSameSeedSameMatch},
 		{"different seeds differ", testDifferentSeedsDiffer},
@@ -171,7 +169,9 @@ int main() {
 		{"rankSeeds sorted and stable", testRankSeeds},
 		{"golden hashes match the versioned file", testGoldenHashes},
 	};
-	for (const auto& t : tests) {
+	std::vector<std::pair<const char*, std::function<void()>>> all = tests;
+	all.insert(all.end(), contentTests.begin(), contentTests.end());
+	for (const auto& t : all) {
 		int before = g_failures;
 		t.second();
 		std::printf("%s %s\n", g_failures == before ? "[ ok ]" : "[FAIL]", t.first);

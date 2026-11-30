@@ -1,0 +1,71 @@
+{
+  "$schema": "../../../sim-core/schemas/arena.schema.json",
+  "schemaVersion": 1,
+  "type": "arena",
+  "id": "pista_maluca",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Pista maluca",
+  "description": "Corredor com rebatedores e uma hélice antes da chegada.",
+  "size": {
+    "width": 9,
+    "height": 16
+  },
+  "view": "top",
+  "walls": true,
+  "pieces": [
+    {
+      "kind": "spawn",
+      "y": 14.5
+    },
+    {
+      "kind": "finish",
+      "y": 1.5
+    },
+    {
+      "kind": "bumper",
+      "x": 2.2,
+      "y": 11,
+      "radius": 0.45
+    },
+    {
+      "kind": "bumper",
+      "x": 6.8,
+      "y": 11,
+      "radius": 0.45
+    },
+    {
+      "kind": "bumper",
+      "x": 4.5,
+      "y": 8.6,
+      "radius": 0.45
+    },
+    {
+      "kind": "bumper",
+      "x": 1.8,
+      "y": 6,
+      "radius": 0.45
+    },
+    {
+      "kind": "bumper",
+      "x": 7.2,
+      "y": 6,
+      "radius": 0.45
+    },
+    {
+      "kind": "spinner",
+      "x": 4.5,
+      "y": 4,
+      "w": 2.6,
+      "h": 0.25,
+      "spin": 2.2
+    }
+  ],
+  "supportedModes": [
+    "race",
+    "red_light"
+  ],
+  "decor": {
+    "ground": "sand"
+  }
+}

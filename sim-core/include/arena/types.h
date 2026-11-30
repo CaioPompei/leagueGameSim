@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace arena {
@@ -27,6 +28,14 @@ struct Personality {
 	float caution = 0.5f;    // 0..1: how much it avoids danger (edges, red light)
 	float reaction = 0.5f;   // 0 = instant, 1 = slow
 	float chaos = 0.3f;      // 0..1: randomness in its movement
+	float greed = 0.5f;      // 0..1: appetite for items and points (collect modes, V2)
+};
+
+// Hook for seasons (memory, opinions, mood). Carried with the competitor but not read by the MVP
+// simulation, so it never changes a match yet. Open-ended traits live in `traits`, sorted by name.
+struct Character {
+	std::string archetype;
+	std::vector<std::pair<std::string, float>> traits; // ego, grudge, loyalty, expressiveness...
 };
 
 struct CompetitorDef {
@@ -42,6 +51,7 @@ struct CompetitorDef {
 	float accel = 1.0f; // multiplier on steering strength
 	int team = -1;      // competitors on the same team never target each other; -1 = own team
 	Personality personality;
+	Character character;
 };
 
 struct ObstacleDef {
@@ -52,6 +62,7 @@ struct ObstacleDef {
 	float angle = 0.0f;       // radians
 	float spin = 0.0f;        // spinners, rad/s
 	float bounce = 0.2f;
+	float strength = 1.0f;    // bumpers: multiplier on the kick
 };
 
 // Arena pieces that game modes depend on. A mode lists the pieces it needs (a race needs a finish

@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../sim-core/schemas/game-mode.schema.json",
+  "schemaVersion": 1,
+  "type": "gameMode",
+  "id": "red_light",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Batatinha frita 1, 2, 3",
+  "title": "BATATINHA FRITA 1, 2, 3",
+  "subtitle": "Mexeu no vermelho, congelou!",
+  "rulesCard": "Corra no verde e pare no vermelho. Quem se mexer no vermelho vira gelo.",
+  "template": "red_light",
+  "requires": [
+    "spawn",
+    "finish"
+  ],
+  "ai": true,
+  "params": {
+    "maxSeconds": 90
+  },
+  "exposed": [
+    {
+      "param": "maxSeconds",
+      "label": "Tempo limite",
+      "min": 30,
+      "max": 120,
+      "step": 15,
+      "unit": "s"
+    },
+    {
+      "param": "moveTolerance",
+      "label": "Tolerância no vermelho",
+      "min": 0.1,
+      "max": 1,
+      "step": 0.05,
+      "unit": "m/s"
+    },
+    {
+      "param": "greenMax",
+      "label": "Verde mais longo",
+      "min": 2,
+      "max": 8,
+      "step": 0.5,
+      "unit": "s"
+    }
+  ]
+}

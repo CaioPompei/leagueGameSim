@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "arena.schema.json",
+  "title": "Arena",
+  "description": "The map: size, view, gravity and the pieces placed on it. Coordinates are metres from the top-left corner, y pointing down.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "type", "id", "version", "name", "size", "pieces", "supportedModes"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/editorSchema" },
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "type": { "const": "arena" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "version": { "$ref": "common.schema.json#/$defs/version" },
+    "authorId": { "$ref": "common.schema.json#/$defs/authorId" },
+    "name": { "$ref": "common.schema.json#/$defs/name" },
+    "description": { "$ref": "common.schema.json#/$defs/description" },
+    "tags": { "$ref": "common.schema.json#/$defs/tags" },
+    "size": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "number", "minimum": 4, "maximum": 40 },
+        "height": { "type": "number", "minimum": 4, "maximum": 40 }
+      }
+    },
+    "view": { "description": "Camera: from above, or from the side with gravity.", "enum": ["top", "side"] },
+    "gravity": { "description": "m/s² pulling down. Only used with the side view.", "type": "number", "minimum": 0, "maximum": 30 },
+    "walls": { "description": "Solid border around the arena.", "type": "boolean" },
+    "pieces": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/piece" }
+    },
+    "supportedModes": {
+      "description": "Game mode ids this arena is meant for. Each one is checked against the pieces the mode requires.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/id" }
+    },
+    "decor": {
+      "description": "Render only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ground": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" },
+        "color": { "$ref": "common.schema.json#/$defs/color" }
+      }
+    }
+  },
+  "$defs": {
+    "piece": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["spawn", "finish", "platform", "wall", "bumper", "spinner"] }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "spawn" } } }, "then": { "$ref": "#/$defs/spawn" } },
+        { "if": { "properties": { "kind": { "const": "finish" } } }, "then": { "$ref": "#/$defs/finish" } },
+        { "if": { "properties": { "kind": { "const": "platform" } } }, "then": { "$ref": "#/$defs/platform" } },
+        { "if": { "properties": { "kind": { "const": "wall" } } }, "then": { "$ref": "#/$defs/wall" } },
+        { "if": { "properties": { "kind": { "const": "bumper" } } }, "then": { "$ref": "#/$defs/bumper" } },
+        { "if": { "properties": { "kind": { "const": "spinner" } } }, "then": { "$ref": "#/$defs/spinner" } }
+      ]
+    },
+    "spawn": {
+      "description": "Starting line: competitors line up across it in random lanes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "y"],
+      "properties": {
+        "kind": { "const": "spawn" },
+        "y": { "$ref": "common.schema.json#/$defs/metres" },
+        "margin": { "description": "Gap between the walls and the outer lanes.", "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "finish": {
+      "description": "Finish line across the arena. Crossing it finishes the race.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "y"],
+      "properties": {
+        "kind": { "const": "finish" },
+        "y": { "$ref": "common.schema.json#/$defs/metres" }
+      }
+    },
+    "platform": {
+      "description": "Round platform with a fall edge. Competitors start on it; falling off eliminates.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "x", "y", "radius"],
+      "properties": {
+        "kind": { "const": "platform" },
+        "x": { "$ref": "common.schema.json#/$defs/metres" },
+        "y": { "$ref": "common.schema.json#/$defs/metres" },
+        "radius": { "type": "number", "minimum": 1, "maximum": 20 }
+      }
+    },
+    "wall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "x", "y", "w", "h"],
+      "properties": {
+        "kind": { "const": "wall" },
+        "x": { "$ref": "common.schema.json#/$defs/metres" },
+        "y": { "$ref": "common.schema.json#/$defs/metres" },
+        "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 40 },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 40 },
+        "angle": { "description": "Radians.", "type": "number", "minimum": -7, "maximum": 7 },
+        "bounce": { "$ref": "common.schema.json#/$defs/unit" }
+      }
+    },
+    "bumper": {
+      "description": "Round bumper that kicks competitors away.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "x", "y", "radius"],
+      "properties": {
+        "kind": { "const": "bumper" },
+        "x": { "$ref": "common.schema.json#/$defs/metres" },
+        "y": { "$ref": "common.schema.json#/$defs/metres" },
+        "radius": { "type": "number", "minimum": 0.1, "maximum": 5 },
+        "bounce": { "$ref": "common.schema.json#/$defs/unit" },
+        "strength": { "description": "Multiplier on the kick.", "type": "number", "minimum": 0, "maximum": 5 }
+      }
+    },
+    "spinner": {
+      "description": "Rotating bar.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "x", "y", "w", "h", "spin"],
+      "properties": {
+        "kind": { "const": "spinner" },
+        "x": { "$ref": "common.schema.json#/$defs/metres" },
+        "y": { "$ref": "common.schema.json#/$defs/metres" },
+        "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 40 },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 40 },
+        "spin": { "description": "Radians per second; negative turns the other way.", "type": "number", "minimum": -20, "maximum": 20 },
+        "angle": { "type": "number", "minimum": -7, "maximum": 7 },
+        "bounce": { "$ref": "common.schema.json#/$defs/unit" }
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../sim-core/schemas/video-preset.schema.json",
+  "schemaVersion": 1,
+  "type": "videoPreset",
+  "id": "limpo",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Limpo",
+  "description": "Só a arena e o placar final, sem balões nem banco de eliminados.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 60,
+    "codec": "h264"
+  },
+  "layout": {
+    "header": true,
+    "cast": false,
+    "phaseBanner": true,
+    "footer": false,
+    "eliminatedBench": false,
+    "speechBubbles": false,
+    "watermark": true
+  },
+  "camera": {
+    "mode": "fixed"
+  },
+  "audio": {
+    "music": "none",
+    "eventSounds": true
+  },
+  "outro": {
+    "podium": true,
+    "seconds": 2
+  },
+  "theme": {
+    "background": "#101014",
+    "accent": "#ffffff"
+  }
+}

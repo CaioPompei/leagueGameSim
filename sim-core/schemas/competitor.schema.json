@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "competitor.schema.json",
+  "title": "Competitor",
+  "description": "One competitor: how it looks, its body and how it behaves.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "type",
+    "id",
+    "version",
+    "name",
+    "look",
+    "body",
+    "stats",
+    "personality"
+  ],
+  "properties": {
+    "$schema": {
+      "$ref": "common.schema.json#/$defs/editorSchema"
+    },
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/schemaVersion"
+    },
+    "type": {
+      "const": "competitor"
+    },
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "version": {
+      "$ref": "common.schema.json#/$defs/version"
+    },
+    "authorId": {
+      "$ref": "common.schema.json#/$defs/authorId"
+    },
+    "name": {
+      "$ref": "common.schema.json#/$defs/name"
+    },
+    "description": {
+      "$ref": "common.schema.json#/$defs/description"
+    },
+    "tags": {
+      "$ref": "common.schema.json#/$defs/tags"
+    },
+    "look": {
+      "description": "Render only: never affects the simulation, except that the shape picks the collider.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "shape",
+        "color"
+      ],
+      "properties": {
+        "shape": {
+          "description": "Collider and drawing. \"image\" draws a picture cut into a circle and collides as a circle.",
+          "enum": [
+            "circle",
+            "box",
+            "triangle",
+            "image"
+          ]
+        },
+        "color": {
+          "$ref": "common.schema.json#/$defs/color"
+        },
+        "image": {
+          "description": "Picture for shape \"image\" (res://, user:// or a content-relative path).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "face": {
+          "description": "Face style drawn on the body. Expressions (happy, sad...) are picked by the renderer.",
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        }
+      },
+      "if": {
+        "properties": {
+          "shape": {
+            "const": "image"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "image"
+        ]
+      }
+    },
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size"
+      ],
+      "properties": {
+        "size": {
+          "description": "Radius (circle, triangle) or half-width (box), metres.",
+          "type": "number",
+          "minimum": 0.15,
+          "maximum": 1.5
+        },
+        "density": {
+          "description": "Weight per area. 1 is normal.",
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 20
+        },
+        "bounce": {
+          "description": "Restitution, 0 = stone, 1 = super ball.",
+          "$ref": "common.schema.json#/$defs/unit"
+        },
+        "friction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "speed"
+      ],
+      "properties": {
+        "speed": {
+          "description": "Top self-propelled speed, m/s.",
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 10
+        },
+        "accel": {
+          "description": "Multiplier on how hard it can push itself.",
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 5
+        }
+      }
+    },
+    "personality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "aggression",
+        "caution",
+        "reaction",
+        "chaos"
+      ],
+      "properties": {
+        "aggression": {
+          "description": "How much it goes after rivals.",
+          "$ref": "common.schema.json#/$defs/unit"
+        },
+        "caution": {
+          "description": "How much it avoids danger (edges, red light).",
+          "$ref": "common.schema.json#/$defs/unit"
+        },
+        "reaction": {
+          "description": "0 = instant, 1 = slow.",
+          "$ref": "common.schema.json#/$defs/unit"
+        },
+        "chaos": {
+          "description": "Randomness in its movement.",
+          "$ref": "common.schema.json#/$defs/unit"
+        },
+        "greed": {
+          "description": "Appetite for items and points. Used by collect modes (V2); ignored by the MVP modes.",
+          "$ref": "common.schema.json#/$defs/unit"
+        }
+      }
+    },
+    "character": {
+      "description": "Who the competitor is beyond the physics. Reserved for seasons (memory, opinions, mood): loaded and kept, not used by the MVP simulation yet.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "archetype": {
+          "description": "Character type (e.g. bully, underdog, showoff).",
+          "type": "string",
+          "pattern": "^[a-z0-9_-]{1,32}$"
+        },
+        "traits": {
+          "description": "Extra traits, 0..1. Open-ended so new traits need no schema change.",
+          "type": "object",
+          "properties": {
+            "ego": {
+              "$ref": "common.schema.json#/$defs/unit"
+            },
+            "grudge": {
+              "$ref": "common.schema.json#/$defs/unit"
+            },
+            "loyalty": {
+              "$ref": "common.schema.json#/$defs/unit"
+            },
+            "expressiveness": {
+              "$ref": "common.schema.json#/$defs/unit"
+            }
+          },
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]{0,31}$"
+          },
+          "additionalProperties": {
+            "$ref": "common.schema.json#/$defs/unit"
+          }
+        },
+        "quirks": {
+          "description": "Habits shown in the video (e.g. spins when winning).",
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$"
+          }
+        },
+        "voice": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "style": {
+              "description": "Speech style for bubbles.",
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{1,32}$"
+            },
+            "catchphrases": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

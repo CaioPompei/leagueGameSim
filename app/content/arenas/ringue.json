@@ -1,0 +1,39 @@
+{
+  "$schema": "../../../sim-core/schemas/arena.schema.json",
+  "schemaVersion": 1,
+  "type": "arena",
+  "id": "ringue",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Ringue",
+  "description": "Plataforma redonda com uma hélice no meio. Quem cair, sai.",
+  "size": {
+    "width": 9,
+    "height": 16
+  },
+  "view": "top",
+  "walls": false,
+  "pieces": [
+    {
+      "kind": "platform",
+      "x": 4.5,
+      "y": 8,
+      "radius": 4
+    },
+    {
+      "kind": "spinner",
+      "x": 4.5,
+      "y": 8,
+      "w": 3.4,
+      "h": 0.3,
+      "spin": 1.6,
+      "bounce": 0.6
+    }
+  ],
+  "supportedModes": [
+    "last_standing"
+  ],
+  "decor": {
+    "ground": "sand"
+  }
+}

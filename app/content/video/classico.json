@@ -1,0 +1,52 @@
+{
+  "$schema": "../../../sim-core/schemas/video-preset.schema.json",
+  "schemaVersion": 1,
+  "type": "videoPreset",
+  "id": "classico",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Clássico",
+  "description": "O formato dos vídeos de referência: título, elenco, banner de fase e rodapé.",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 60,
+    "codec": "h264",
+    "bitrateMbps": 12
+  },
+  "layout": {
+    "header": true,
+    "cast": true,
+    "phaseBanner": true,
+    "footer": true,
+    "eliminatedBench": true,
+    "speechBubbles": true,
+    "watermark": true
+  },
+  "camera": {
+    "mode": "fixed",
+    "slowMotionOnFinish": true,
+    "zoomOnEvents": false
+  },
+  "audio": {
+    "music": "default",
+    "musicVolume": 0.7,
+    "eventSounds": true,
+    "eventVolume": 1
+  },
+  "intro": {
+    "rulesCard": true,
+    "seconds": 2
+  },
+  "outro": {
+    "podium": true,
+    "seconds": 3
+  },
+  "targetSeconds": 45,
+  "theme": {
+    "background": "#1b1a27",
+    "accent": "#f5b70a",
+    "text": "#ffffff",
+    "font": "default"
+  }
+}

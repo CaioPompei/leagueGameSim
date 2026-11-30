@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "video-preset.schema.json",
+  "title": "VideoPreset",
+  "description": "How a match becomes a video: format, overlay layout, camera, audio, intro and outro. Never affects the simulation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "type", "id", "version", "name", "format", "layout"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/editorSchema" },
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "type": { "const": "videoPreset" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "version": { "$ref": "common.schema.json#/$defs/version" },
+    "authorId": { "$ref": "common.schema.json#/$defs/authorId" },
+    "name": { "$ref": "common.schema.json#/$defs/name" },
+    "description": { "$ref": "common.schema.json#/$defs/description" },
+    "tags": { "$ref": "common.schema.json#/$defs/tags" },
+    "format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height", "fps"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 240, "maximum": 4096 },
+        "height": { "type": "integer", "minimum": 240, "maximum": 4096 },
+        "fps": { "enum": [30, 60] },
+        "codec": { "enum": ["h264", "hevc"] },
+        "bitrateMbps": { "type": "number", "minimum": 1, "maximum": 100 }
+      }
+    },
+    "layout": {
+      "description": "9:16 zones drawn over the arena.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "header": { "description": "Title and subtitle.", "type": "boolean" },
+        "cast": { "description": "Strip with each competitor's colour and name.", "type": "boolean" },
+        "phaseBanner": { "description": "\"Green light\", \"Final round\"...", "type": "boolean" },
+        "footer": { "description": "Season and episode.", "type": "boolean" },
+        "eliminatedBench": { "description": "Eliminated competitors wait in a corner.", "type": "boolean" },
+        "speechBubbles": { "description": "Short lines triggered by events.", "type": "boolean" },
+        "watermark": { "type": "boolean" }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["fixed", "follow_leader", "auto"] },
+        "slowMotionOnFinish": { "type": "boolean" },
+        "zoomOnEvents": { "type": "boolean" }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "music": { "description": "Track id, or \"none\".", "type": "string", "pattern": "^[a-z0-9_-]{1,64}$" },
+        "musicVolume": { "$ref": "common.schema.json#/$defs/unit" },
+        "eventSounds": { "type": "boolean" },
+        "eventVolume": { "$ref": "common.schema.json#/$defs/unit" }
+      }
+    },
+    "intro": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rulesCard": { "type": "boolean" },
+        "seconds": { "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "outro": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "podium": { "type": "boolean" },
+        "seconds": { "type": "number", "minimum": 0, "maximum": 10 }
+      }
+    },
+    "targetSeconds": { "description": "Preferred video length; the seed hunt favours matches close to it.", "type": "number", "minimum": 5, "maximum": 600 },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": { "$ref": "common.schema.json#/$defs/color" },
+        "accent": { "$ref": "common.schema.json#/$defs/color" },
+        "text": { "$ref": "common.schema.json#/$defs/color" },
+        "font": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" }
+      }
+    }
+  }
+}

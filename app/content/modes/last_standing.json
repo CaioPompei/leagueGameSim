@@ -1,0 +1,51 @@
+{
+  "$schema": "../../../sim-core/schemas/game-mode.schema.json",
+  "schemaVersion": 1,
+  "type": "gameMode",
+  "id": "last_standing",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Último de pé",
+  "title": "ÚLTIMO DE PÉ",
+  "subtitle": "A arena encolhe. Caiu, saiu!",
+  "rulesCard": "A plataforma encolhe com o tempo. Quem cair está fora; o último em pé vence.",
+  "template": "last_standing",
+  "requires": [
+    "platform"
+  ],
+  "ai": true,
+  "params": {
+    "maxSeconds": 60,
+    "minPlatformRadius": 1.3,
+    "shrinkStartSeconds": 12
+  },
+  "competitorOverrides": {
+    "bounce": 0.6
+  },
+  "exposed": [
+    {
+      "param": "maxSeconds",
+      "label": "Tempo limite",
+      "min": 30,
+      "max": 90,
+      "step": 15,
+      "unit": "s"
+    },
+    {
+      "param": "shrinkStartSeconds",
+      "label": "Começa a encolher",
+      "min": 0,
+      "max": 30,
+      "step": 2,
+      "unit": "s"
+    },
+    {
+      "param": "minPlatformRadius",
+      "label": "Tamanho final",
+      "min": 0.8,
+      "max": 3,
+      "step": 0.1,
+      "unit": "m"
+    }
+  ]
+}

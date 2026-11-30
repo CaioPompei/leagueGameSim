@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.schema.json",
+  "title": "Shared definitions for League Game Sim content",
+  "$defs": {
+    "editorSchema": {
+      "description": "Path to the schema, for editors. Ignored by the loader.",
+      "type": "string"
+    },
+    "schemaVersion": {
+      "description": "Version of the file format. The loader upgrades older versions and refuses newer ones.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "id": {
+      "description": "Stable identifier: lowercase letters, digits, '_' and '-'.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$"
+    },
+    "version": {
+      "description": "Content version. Editing an item creates a new version; old matches keep pointing at the old one.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999999999
+    },
+    "ref": {
+      "description": "Reference to a content item and its version: \"id@version\".",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}@[1-9][0-9]{0,8}$"
+    },
+    "authorId": {
+      "description": "Who made it. \"builtin\" for content shipped with the app.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 280
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$" }
+    },
+    "color": {
+      "description": "#rrggbb or #rrggbbaa",
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+    },
+    "unit": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "metres": {
+      "type": "number",
+      "minimum": -100,
+      "maximum": 100
+    },
+    "seconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3600
+    }
+  }
+}

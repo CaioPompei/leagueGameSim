@@ -29,16 +29,22 @@ endif()
 add_library(arena_core STATIC
 	src/simulation.cpp
 	src/systems.cpp
-	src/modes.cpp)
+	src/modes.cpp
+	src/json.cpp
+	src/schema.cpp
+	src/content.cpp)
 target_include_directories(arena_core PUBLIC include)
 target_link_libraries(arena_core PUBLIC box2d)
 if(NOT MSVC)
 	target_compile_options(arena_core PRIVATE -Wall -Wextra)
 endif()
 
-add_executable(arena_tests tests/test_main.cpp)
+add_executable(arena_tests tests/test_main.cpp tests/test_content.cpp)
 target_link_libraries(arena_tests PRIVATE arena_core)
-target_compile_definitions(arena_tests PRIVATE ARENA_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden_hashes.txt")
+target_compile_definitions(arena_tests PRIVATE
+	ARENA_GOLDEN_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden_hashes.txt"
+	ARENA_SCHEMA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/schemas"
+	ARENA_CONTENT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../app/content")
 
 add_executable(arena_cli tools/arena_cli.cpp)
 target_link_libraries(arena_cli PRIVATE arena_core)

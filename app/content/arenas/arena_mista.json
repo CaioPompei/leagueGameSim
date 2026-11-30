@@ -1,0 +1,53 @@
+{
+  "$schema": "../../../sim-core/schemas/arena.schema.json",
+  "schemaVersion": 1,
+  "type": "arena",
+  "id": "arena_mista",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Arena mista",
+  "description": "Plataforma com largada e chegada: serve para os três modos.",
+  "size": {
+    "width": 9,
+    "height": 16
+  },
+  "view": "top",
+  "walls": false,
+  "pieces": [
+    {
+      "kind": "platform",
+      "x": 4.5,
+      "y": 8,
+      "radius": 4.4
+    },
+    {
+      "kind": "spawn",
+      "y": 11.5,
+      "margin": 2
+    },
+    {
+      "kind": "finish",
+      "y": 4.5
+    },
+    {
+      "kind": "bumper",
+      "x": 3,
+      "y": 8,
+      "radius": 0.4
+    },
+    {
+      "kind": "bumper",
+      "x": 6,
+      "y": 8,
+      "radius": 0.4
+    }
+  ],
+  "supportedModes": [
+    "race",
+    "last_standing",
+    "red_light"
+  ],
+  "decor": {
+    "ground": "sand"
+  }
+}

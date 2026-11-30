@@ -1,0 +1,26 @@
+{
+  "$schema": "../../../sim-core/schemas/match.schema.json",
+  "schemaVersion": 1,
+  "type": "match",
+  "id": "demo_race",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Demo race",
+  "engineVersion": 1,
+  "seed": 12345,
+  "mode": "race@1",
+  "arena": "pista_maluca@1",
+  "competitors": [
+    "red@1",
+    "blue@1",
+    "green@1",
+    "pink@1",
+    "purple@1",
+    "orange@1"
+  ],
+  "videoPreset": "classico@1",
+  "meta": {
+    "season": 1,
+    "episode": 1
+  }
+}

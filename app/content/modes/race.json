@@ -1,0 +1,39 @@
+{
+  "$schema": "../../../sim-core/schemas/game-mode.schema.json",
+  "schemaVersion": 1,
+  "type": "gameMode",
+  "id": "race",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Corrida maluca",
+  "title": "CORRIDA MALUCA",
+  "subtitle": "Primeiro a cruzar a linha vence",
+  "rulesCard": "Todos largam juntos. Quem cruzar a linha de chegada primeiro vence.",
+  "template": "race",
+  "requires": [
+    "spawn",
+    "finish"
+  ],
+  "ai": true,
+  "params": {
+    "maxSeconds": 60
+  },
+  "exposed": [
+    {
+      "param": "maxSeconds",
+      "label": "Tempo limite",
+      "min": 30,
+      "max": 90,
+      "step": 15,
+      "unit": "s"
+    },
+    {
+      "param": "settleSeconds",
+      "label": "Tempo extra após o vencedor",
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "unit": "s"
+    }
+  ]
+}

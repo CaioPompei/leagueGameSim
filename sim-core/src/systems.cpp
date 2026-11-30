@@ -127,6 +127,8 @@ void buildCompetitors(World& w) {
 		w.teams.add(e, Team{d.team >= 0 ? d.team : -(i + 1)}); // negative = a team of one
 		w.stats.add(e, Stats{d.speed, d.accel});
 		w.intents.add(e, Intent{});
+		w.moods.add(e, Mood{});
+		w.relations.add(e, Relations{});
 
 		Brain brain;
 		brain.personality = d.personality;
@@ -379,11 +381,12 @@ void physicsSystem(World& w) {
 		if (obs >= 0) {
 			w.emit(EventType::Bump, comp, obs, h.approachSpeed);
 			w.contestant(comp).lastHitTick = w.tick;
-			if (w.obstacles.get(w.obstacleEntities[static_cast<size_t>(obs)]).kind == ObstacleKind::Bumper) {
+			const ObstacleDef& def = w.cfg.arena.obstacles[static_cast<size_t>(obs)];
+			if (def.kind == ObstacleKind::Bumper) {
 				b2Vec2 n = ca >= 0 ? vmul(h.normal, -1.0f) : h.normal; // away from the bumper
 				const Body& b = w.body(comp);
 				if (b2Body_IsEnabled(b.id) && b2Body_GetType(b.id) == b2_dynamicBody)
-					b2Body_ApplyLinearImpulseToCenter(b.id, vmul(n, b.mass * 2.0f), true);
+					b2Body_ApplyLinearImpulseToCenter(b.id, vmul(n, b.mass * 2.0f * def.strength), true);
 			}
 		}
 	}

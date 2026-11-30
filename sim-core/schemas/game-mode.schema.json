@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "game-mode.schema.json",
+  "title": "GameMode",
+  "description": "The rules of a match: a template from the engine plus its tuned parameters, the arena pieces it needs and what the player may adjust.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "type", "id", "version", "name", "template", "requires"],
+  "properties": {
+    "$schema": { "$ref": "common.schema.json#/$defs/editorSchema" },
+    "schemaVersion": { "$ref": "common.schema.json#/$defs/schemaVersion" },
+    "type": { "const": "gameMode" },
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "version": { "$ref": "common.schema.json#/$defs/version" },
+    "authorId": { "$ref": "common.schema.json#/$defs/authorId" },
+    "name": { "$ref": "common.schema.json#/$defs/name" },
+    "description": { "$ref": "common.schema.json#/$defs/description" },
+    "tags": { "$ref": "common.schema.json#/$defs/tags" },
+    "title": { "description": "Video header.", "type": "string", "minLength": 1, "maxLength": 40 },
+    "subtitle": { "description": "Video header, second line.", "type": "string", "maxLength": 80 },
+    "rulesCard": { "description": "One or two sentences shown before the match.", "type": "string", "maxLength": 200 },
+    "template": {
+      "description": "Engine template that runs the rules.",
+      "enum": ["race", "last_standing", "red_light"]
+    },
+    "requires": {
+      "description": "Arena pieces this mode needs. Must include at least the ones its template needs.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/pieceKind" }
+    },
+    "ai": { "description": "false = pure physics: competitors only bounce around.", "type": "boolean" },
+    "params": { "$ref": "#/$defs/params" },
+    "competitorOverrides": {
+      "description": "Applied to every competitor in this mode.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bounce": { "$ref": "common.schema.json#/$defs/unit" }
+      }
+    },
+    "exposed": {
+      "description": "Parameters the player can adjust (3 to 5 is the sweet spot).",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["param", "label", "min", "max"],
+        "properties": {
+          "param": { "$ref": "#/$defs/paramName" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "step": { "type": "number", "exclusiveMinimum": 0 },
+          "unit": { "type": "string", "maxLength": 8 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "pieceKind": { "enum": ["spawn", "finish", "platform", "wall", "bumper", "spinner"] },
+    "paramName": {
+      "enum": ["countdownSeconds", "maxSeconds", "celebrationSeconds", "settleSeconds", "greenMin", "greenMax",
+               "redMin", "redMax", "moveTolerance", "redGrace", "minPlatformRadius", "shrinkStartSeconds"]
+    },
+    "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "countdownSeconds": { "type": "number", "minimum": 0, "maximum": 10 },
+        "maxSeconds": { "description": "Time limit; whoever is left is ranked by progress.", "type": "number", "minimum": 5, "maximum": 600 },
+        "celebrationSeconds": { "type": "number", "minimum": 0, "maximum": 10 },
+        "settleSeconds": { "description": "Race: time the others still get after the winner.", "type": "number", "minimum": 0, "maximum": 60 },
+        "greenMin": { "type": "number", "minimum": 0.2, "maximum": 20 },
+        "greenMax": { "type": "number", "minimum": 0.2, "maximum": 20 },
+        "redMin": { "type": "number", "minimum": 0.2, "maximum": 20 },
+        "redMax": { "type": "number", "minimum": 0.2, "maximum": 20 },
+        "moveTolerance": { "description": "Speed (m/s) still allowed during red.", "type": "number", "minimum": 0, "maximum": 5 },
+        "redGrace": { "description": "Seconds after red before anyone is checked.", "type": "number", "minimum": 0, "maximum": 5 },
+        "minPlatformRadius": { "description": "Last standing: the platform shrinks down to this radius.", "type": "number", "minimum": 0.3, "maximum": 20 },
+        "shrinkStartSeconds": { "description": "Last standing: when the platform starts shrinking.", "type": "number", "minimum": 0, "maximum": 600 }
+      }
+    }
+  }
+}

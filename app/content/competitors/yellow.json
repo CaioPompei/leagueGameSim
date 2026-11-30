@@ -1,0 +1,34 @@
+{
+  "$schema": "../../../sim-core/schemas/competitor.schema.json",
+  "schemaVersion": 1,
+  "type": "competitor",
+  "id": "yellow",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Yellow",
+  "look": {
+    "shape": "circle",
+    "color": "#f5b70a",
+    "face": "default"
+  },
+  "body": {
+    "size": 0.45,
+    "density": 1,
+    "bounce": 0.3,
+    "friction": 0.4
+  },
+  "stats": {
+    "speed": 3,
+    "accel": 1
+  },
+  "personality": {
+    "aggression": 0.2,
+    "caution": 0.8,
+    "reaction": 0.5,
+    "chaos": 0.15,
+    "greed": 0.5
+  },
+  "character": {
+    "archetype": "cautious"
+  }
+}

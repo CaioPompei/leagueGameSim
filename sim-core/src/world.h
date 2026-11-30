@@ -104,6 +104,24 @@ struct Team {
 	int id = 0;
 };
 
+// Hooks for seasons. Mood will change during a match and Relations come from the season's memory
+// (opinion of each rival, A->B), both as inputs to the brain's utility scores. They are created
+// for every competitor but nothing reads them yet, so they cannot change a match.
+struct Mood {
+	float valence = 0.0f; // -1 upset .. 1 happy
+	float energy = 0.0f;  // -1 tired .. 1 fired up
+};
+
+struct Relation {
+	int other = -1;        // competitor index
+	float affinity = 0.0f; // -1..1
+	float respect = 0.0f;  // -1..1
+};
+
+struct Relations {
+	std::vector<Relation> towards; // sorted by `other`
+};
+
 // Standing of a competitor in the match.
 struct Contestant {
 	int index = 0; // position in MatchConfig::competitors, used by events and the API
@@ -143,6 +161,8 @@ struct World {
 	ecs::Pool<Brain> brains;
 	ecs::Pool<Intent> intents;
 	ecs::Pool<Team> teams;
+	ecs::Pool<Mood> moods;
+	ecs::Pool<Relations> relations;
 	ecs::Pool<Contestant> contestants;
 	ecs::Pool<Obstacle> obstacles;
 	ecs::Pool<Marker> markers;
