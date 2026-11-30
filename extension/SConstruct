@@ -1,0 +1,67 @@
+#!/usr/bin/env python
+# Builds the ArenaSim GDExtension: godot-cpp + Box2D v3 + sim-core + bindings.
+#
+#   scons platform=linux target=template_debug
+#   scons platform=android target=template_release arch=arm64
+#
+# Output goes to ../app/bin/, where arena.gdextension expects it.
+
+import os
+
+env = SConscript("../third_party/godot-cpp/SConstruct")
+
+# godot-cpp's static library has ~900 objects; with long CI paths the archive/link command
+# exceeds the 128 KB single-argument limit of `sh -c`. Use response files instead.
+if not env.get("is_msvc", False):
+    env["MAXLINELENGTH"] = int(ARGUMENTS.get("max_line_length", 32000))
+    env["ARCOM"] = "${TEMPFILE('$AR $ARFLAGS $TARGET $SOURCES', '$ARCOMSTR')}"
+    env["SHLINKCOM"] = "${TEMPFILE('$SHLINK -o $TARGET $SHLINKFLAGS $__SHLIBVERSIONFLAGS $__RPATH $SOURCES $_LIBDIRFLAGS $_LIBFLAGS', '$SHLINKCOMSTR')}"
+
+# Determinism: no automatic FMA contraction (ARM compilers default to it), no fast-math.
+if env.get("is_msvc", False):
+    env.Append(CCFLAGS=["/fp:precise"])
+else:
+    env.Append(CCFLAGS=["-ffp-contract=off", "-fno-fast-math"])
+
+env.Append(CPPPATH=["src/", "../sim-core/include/", "../third_party/box2d/include/"])
+
+build_dir = "build/{}".format(env["suffix"].lstrip("."))
+
+objects = []
+
+# Box2D (C17). Compiled as objects into the same shared library.
+c_env = env.Clone()
+if not env.get("is_msvc", False):
+    c_env.Append(CFLAGS=["-std=c17"])
+box2d_src_dir = "../third_party/box2d/src"
+for name in sorted(os.listdir(box2d_src_dir)):
+    if name.endswith(".c"):
+        objects.append(
+            c_env.SharedObject(
+                target="{}/box2d/{}".format(build_dir, name[:-2]),
+                source="{}/{}".format(box2d_src_dir, name),
+            )
+        )
+
+# sim-core
+objects.append(env.SharedObject(target="{}/core/simulation".format(build_dir), source="../sim-core/src/simulation.cpp"))
+
+# bindings
+for name in sorted(os.listdir("src")):
+    if name.endswith(".cpp"):
+        objects.append(env.SharedObject(target="{}/ext/{}".format(build_dir, name[:-4]), source="src/{}".format(name)))
+
+if env["platform"] == "macos":
+    library = env.SharedLibrary(
+        "../app/bin/libarena.{}.{}.framework/libarena.{}.{}".format(
+            env["platform"], env["target"], env["platform"], env["target"]
+        ),
+        source=objects,
+    )
+else:
+    library = env.SharedLibrary(
+        "../app/bin/libarena{}{}".format(env["suffix"], env["SHLIBSUFFIX"]),
+        source=objects,
+    )
+
+Default(library)
