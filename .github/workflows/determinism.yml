@@ -2,7 +2,8 @@ name: Determinism
 
 # Builds sim-core and runs its tests on several CPUs and compilers. The golden hashes in
 # sim-core/tests/golden_hashes.txt must be reproduced exactly everywhere: a mismatch means the
-# same seed would play out differently on another device.
+# same seed would play out differently on another device. Also checks app/content against the
+# JSON Schemas with an independent validator.
 
 on:
   push:
@@ -49,3 +50,18 @@ jobs:
 
       - name: Tests and golden hashes
         run: ./sim-core/build/arena_tests
+
+      - name: Content folder loads in the core
+        run: ./sim-core/build/arena_cli check app/content
+
+  content:
+    name: Content vs JSON Schema (reference validator)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install "jsonschema>=4.18"
+      - run: python3 sim-core/tools/check_content.py
