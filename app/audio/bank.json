@@ -1,0 +1,103 @@
+{
+ "bar_samples": 92904,
+ "beat_samples": 23226,
+ "bpm": 124,
+ "generator": "tools/audio/generate_audio.py",
+ "groups": {
+  "bumper": [
+   "sfx/bumper_1.wav",
+   "sfx/bumper_2.wav",
+   "sfx/bumper_3.wav"
+  ],
+  "countdown": [
+   "sfx/countdown.wav"
+  ],
+  "elim": [
+   "sfx/elim_1.wav",
+   "sfx/elim_2.wav"
+  ],
+  "fall": [
+   "sfx/fall_1.wav",
+   "sfx/fall_2.wav",
+   "sfx/fall_3.wav"
+  ],
+  "finish_1": [
+   "sfx/finish_1.wav"
+  ],
+  "finish_2": [
+   "sfx/finish_2.wav"
+  ],
+  "finish_3": [
+   "sfx/finish_3.wav"
+  ],
+  "freeze": [
+   "sfx/freeze_1.wav",
+   "sfx/freeze_2.wav",
+   "sfx/freeze_3.wav"
+  ],
+  "go": [
+   "sfx/go.wav"
+  ],
+  "green": [
+   "sfx/green_1.wav",
+   "sfx/green_2.wav"
+  ],
+  "hit_heavy": [
+   "sfx/hit_heavy_1.wav",
+   "sfx/hit_heavy_2.wav",
+   "sfx/hit_heavy_3.wav",
+   "sfx/hit_heavy_4.wav"
+  ],
+  "hit_light": [
+   "sfx/hit_light_1.wav",
+   "sfx/hit_light_2.wav",
+   "sfx/hit_light_3.wav",
+   "sfx/hit_light_4.wav",
+   "sfx/hit_light_5.wav",
+   "sfx/hit_light_6.wav"
+  ],
+  "jingle_victory": [
+   "music/jingle_victory.wav"
+  ],
+  "music_base": [
+   "music/music_base.wav"
+  ],
+  "music_climax": [
+   "music/music_climax.wav"
+  ],
+  "music_pre": [
+   "music/music_pre.wav"
+  ],
+  "music_tension": [
+   "music/music_tension.wav"
+  ],
+  "poof": [
+   "sfx/poof_1.wav",
+   "sfx/poof_2.wav",
+   "sfx/poof_3.wav"
+  ],
+  "red": [
+   "sfx/red_1.wav",
+   "sfx/red_2.wav"
+  ],
+  "ui_confirm": [
+   "sfx/ui_confirm_1.wav",
+   "sfx/ui_confirm_2.wav"
+  ],
+  "ui_error": [
+   "sfx/ui_error.wav"
+  ],
+  "ui_tap": [
+   "sfx/ui_tap_1.wav",
+   "sfx/ui_tap_2.wav",
+   "sfx/ui_tap_3.wav"
+  ],
+  "wall": [
+   "sfx/wall_1.wav",
+   "sfx/wall_2.wav",
+   "sfx/wall_3.wav",
+   "sfx/wall_4.wav"
+  ]
+ },
+ "sample_rate": 48000
+}
