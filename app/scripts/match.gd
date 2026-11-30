@@ -10,6 +10,9 @@ const HEADER_H := 470.0
 const FOOTER_H := 110.0
 const SIDE_MARGIN := 60.0
 
+## Emitted instead of showing the results card when the match is embedded in an app screen.
+signal finished(ranking: PackedInt32Array)
+
 const LEAD_LINES := ["In the lead!", "Catch me if you can!", "Bye!", "I'm the best!"]
 const HIT_WORDS := ["POW!", "BAM!", "THUD!", "BONK!"]
 
@@ -38,6 +41,8 @@ var clean_mode := false
 var go_flash := 0.0
 var results_shown := false
 var export_mode := false
+var embedded := false   # hosted by an app screen: no buttons, no results card, emits finished
+var lead_changes := 0
 
 
 func _ready() -> void:
@@ -46,7 +51,7 @@ func _ready() -> void:
 		cfg = Game.config if not Game.config.is_empty() else Game.make_config()
 	_build_ui()
 	view.manual_clock = export_mode
-	controls.visible = not export_mode
+	controls.visible = not export_mode and not embedded
 	sim = Game.new_sim()
 	if sim == null:
 		big_label.text = tr("ArenaSim extension missing")
@@ -62,6 +67,7 @@ func _start() -> void:
 	acc = 0.0
 	go_flash = 0.0
 	results_shown = false
+	lead_changes = 0
 	if results:
 		results.queue_free()
 		results = null
@@ -122,11 +128,32 @@ func _advance(delta: float) -> void:
 		_show_results()
 
 
+## Runs the rest of the match at once (the "Ir ao fim" button) and lands on the final frame.
+func skip_to_end() -> void:
+	if sim == null or not sim.is_ready():
+		return
+	var guard := 0
+	while not sim.is_done() and guard < 60 * 300:
+		sim.step(1)
+		guard += 1
+		if guard % 30 == 0:
+			_process_events()
+	_process_events()
+	view.prev = PackedFloat32Array()
+	view.curr = sim.get_competitor_states()
+	view.texts.clear()
+	view.bubbles.clear()
+	acc = 0.0
+	_advance(0.0)
+
+
 func _process_events() -> void:
 	var events: Array = sim.get_events_since(event_cursor)
 	event_cursor += events.size()
 	var comps: Array = cfg["competitors"]
 	for e in events:
+		if int(e["type"]) == SimC.Ev.LEAD_CHANGE:
+			lead_changes += 1
 		var a: int = e["a"]
 		var b: int = e["b"]
 		match int(e["type"]):
@@ -346,6 +373,9 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _show_results() -> void:
+	if embedded:
+		finished.emit(sim.get_ranking())
+		return
 	results = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.106, 0.102, 0.153, 0.94)
