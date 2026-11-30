@@ -1,0 +1,51 @@
+name: Determinism
+
+# Builds sim-core and runs its tests on several CPUs and compilers. The golden hashes in
+# sim-core/tests/golden_hashes.txt must be reproduced exactly everywhere: a mismatch means the
+# same seed would play out differently on another device.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: determinism-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sim-core:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Linux x86_64 · GCC", os: ubuntu-24.04, cc: gcc, cxx: g++ }
+          - { name: "Linux x86_64 · Clang", os: ubuntu-24.04, cc: clang, cxx: clang++ }
+          - { name: "Linux arm64 · GCC", os: ubuntu-24.04-arm, cc: gcc, cxx: g++ }
+          - { name: "Linux arm64 · Clang", os: ubuntu-24.04-arm, cc: clang, cxx: clang++ }
+          - { name: "macOS arm64 · Apple Clang", os: macos-14, cc: clang, cxx: clang++ }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Box2D submodule
+        run: git submodule update --init --depth 1 third_party/box2d
+
+      - name: Configure
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: cmake -S sim-core -B sim-core/build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build sim-core/build -j 4
+
+      - name: Tests and golden hashes
+        run: ./sim-core/build/arena_tests

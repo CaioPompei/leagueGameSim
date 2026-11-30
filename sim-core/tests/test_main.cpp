@@ -5,7 +5,9 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <functional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -116,13 +118,44 @@ void testRankSeeds() {
 	CHECK(again[0].seed == ranked[0].seed);
 }
 
-void printGoldenHashes() {
-	// Printed so CI on different CPUs can compare: the values must match across platforms.
-	for (ModeKind m : kModes) {
-		Simulation sim(makePreset(m, 6, 12345));
-		sim.run(kMaxTicks);
-		std::printf("    golden %-14s ticks=%u winner=%d hash=%016llx excitement=%.1f\n", modeName(m), sim.tick(),
-		            sim.winner(), static_cast<unsigned long long>(sim.stateHash()), sim.excitement());
+// One line per mode: "<mode> <ticks> <winner> <hash>". The file is versioned; CI runs this on
+// x86_64 and ARM (Linux and macOS) and every platform must reproduce it exactly.
+std::string goldenLine(ModeKind m) {
+	Simulation sim(makePreset(m, 6, 12345));
+	sim.run(kMaxTicks);
+	char buf[128];
+	std::snprintf(buf, sizeof(buf), "%s %u %d %016llx", modeName(m), sim.tick(), sim.winner(),
+	              static_cast<unsigned long long>(sim.stateHash()));
+	return buf;
+}
+
+void testGoldenHashes() {
+	std::vector<std::string> actual;
+	for (ModeKind m : kModes) actual.push_back(goldenLine(m));
+
+	const char* update = std::getenv("ARENA_UPDATE_GOLDEN");
+	if (update && update[0] == '1') {
+		std::ofstream out(ARENA_GOLDEN_FILE);
+		out << "# mode ticks winner state_hash  (preset: 6 competitors, seed 12345)\n";
+		out << "# Regenerate with ARENA_UPDATE_GOLDEN=1 ./arena_tests and bump kEngineVersion.\n";
+		for (const auto& l : actual) out << l << "\n";
+		std::printf("    wrote %s\n", ARENA_GOLDEN_FILE);
+		return;
+	}
+
+	std::ifstream in(ARENA_GOLDEN_FILE);
+	CHECK(in.good());
+	std::vector<std::string> expected;
+	for (std::string line; std::getline(in, line);)
+		if (!line.empty() && line[0] != '#') expected.push_back(line);
+
+	CHECK(expected.size() == actual.size());
+	for (size_t i = 0; i < actual.size(); ++i) {
+		const std::string exp = i < expected.size() ? expected[i] : "(missing)";
+		const bool ok = exp == actual[i];
+		std::printf("    golden %s  %s\n", ok ? "match   " : "MISMATCH", actual[i].c_str());
+		if (!ok) std::printf("           expected  %s\n", exp.c_str());
+		CHECK(ok);
 	}
 }
 
@@ -136,7 +169,7 @@ int main() {
 		{"step() == run()", testStepByStepEqualsRun},
 		{"red light freezes someone", testRedLightFreezesSomeone},
 		{"rankSeeds sorted and stable", testRankSeeds},
-		{"golden hashes", printGoldenHashes},
+		{"golden hashes match the versioned file", testGoldenHashes},
 	};
 	for (const auto& t : tests) {
 		int before = g_failures;
