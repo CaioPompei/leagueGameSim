@@ -1,0 +1,29 @@
+# C++ / CMake
+sim-core/build/
+build/
+*.o
+*.os
+*.obj
+.sconsign*.dblite
+
+# GDExtension binaries (built by CI / locally)
+app/bin/*.so
+app/bin/*.dll
+app/bin/*.dylib
+app/bin/*.framework/
+app/bin/*.lib
+app/bin/*.exp
+
+# Godot
+app/.godot/
+app/export/
+*.apk
+*.aab
+*.keystore
+!debug.keystore.placeholder
+app/android/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
