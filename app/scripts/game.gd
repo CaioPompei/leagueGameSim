@@ -6,6 +6,9 @@ var count := 6
 var varied_shapes := false
 var match_seed := 1
 var config: Dictionary = {}
+var export_benchmark := false   # next export renders a fixed 60 s clip and reports timings
+var export_input := 0           # VideoEncoder input: 0 auto (GPU surface, else CPU), 1 surface, 2 buffer
+var quit_after_export := false
 
 
 func _ready() -> void:
@@ -19,6 +22,10 @@ func _ready() -> void:
 			"seed": match_seed = int(kv[1])
 			"count": count = int(kv[1])
 			"shapes": varied_shapes = kv[1] == "1"
+			# godot --path app res://scenes/export.tscn -- --mode=race --seed=7 --bench=1 --quit=1
+			"bench": export_benchmark = kv[1] == "1"
+			"input": export_input = {"auto": 0, "surface": 1, "buffer": 2}.get(kv[1], 0)
+			"quit": quit_after_export = kv[1] == "1"
 
 
 func extension_available() -> bool:
@@ -29,6 +36,14 @@ func new_sim() -> RefCounted:
 	if not extension_available():
 		return null
 	return ClassDB.instantiate("ArenaSim")
+
+
+## Hardware MP4 encoder from the GDExtension, or null when the extension is missing.
+## is_supported() is false off Android; the exporter then uses ffmpeg if it finds one.
+func new_encoder() -> RefCounted:
+	if not ClassDB.class_exists("VideoEncoder"):
+		return null
+	return ClassDB.instantiate("VideoEncoder")
 
 
 func make_config() -> Dictionary:

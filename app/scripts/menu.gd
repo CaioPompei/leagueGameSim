@@ -104,6 +104,12 @@ func _ready() -> void:
 	best.pressed.connect(_on_best)
 	col.add_child(best)
 
+	var bench := Button.new()
+	bench.text = tr("Video export benchmark (60 s)")
+	bench.add_theme_font_size_override("font_size", 30)
+	bench.pressed.connect(_on_bench)
+	col.add_child(bench)
+
 	_status = _label("", 30, Color("#c9c6e0"), 0)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_status)
@@ -112,6 +118,7 @@ func _ready() -> void:
 		_status.text = tr("The ArenaSim extension is not loaded. Build the extension/ folder (see the README).")
 		play.disabled = true
 		best.disabled = true
+		bench.disabled = true
 
 
 func _on_count_changed(v: float) -> void:
@@ -128,6 +135,15 @@ func _on_play() -> void:
 	Game.match_seed = _read_seed()
 	Game.make_config()
 	get_tree().change_scene_to_file("res://scenes/match.tscn")
+
+
+func _on_bench() -> void:
+	# Renders a fixed 60 s clip of the selected match and reports how long it took.
+	Game.match_seed = _read_seed()
+	Game.make_config()
+	Game.export_benchmark = true
+	Game.export_input = 0
+	get_tree().change_scene_to_file("res://scenes/export.tscn")
 
 
 func _on_best() -> void:

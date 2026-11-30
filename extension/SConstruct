@@ -25,6 +25,11 @@ else:
 
 env.Append(CPPPATH=["src/", "../sim-core/include/", "../third_party/box2d/include/"])
 
+# Hardware video encoder (src/video_encoder.cpp): MediaCodec/MediaMuxer from the NDK, plus EGL and
+# GLES 3 to copy the rendered frame into the encoder's input surface.
+if env["platform"] == "android":
+    env.Append(LIBS=["mediandk", "EGL", "GLESv3", "android", "log", "dl"])
+
 build_dir = "build/{}".format(env["suffix"].lstrip("."))
 
 objects = []

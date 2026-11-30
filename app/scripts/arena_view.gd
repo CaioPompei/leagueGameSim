@@ -23,6 +23,7 @@ var finished_at := {}     # competitor -> {time, from} for the walk to the podiu
 var texts: Array = []     # {text, pos (m), age, life, color, size}
 var bubbles := {}         # competitor -> {text, age, life}
 var time := 0.0
+var manual_clock := false  # true while exporting: the exporter advances time one video frame at a time
 
 var _font: Font
 var _bubble_style: StyleBoxFlat
@@ -72,6 +73,11 @@ func raw_pos(i: int) -> Vector2:
 
 
 func _process(delta: float) -> void:
+	if not manual_clock:
+		advance(delta)
+
+
+func advance(delta: float) -> void:
 	time += delta
 	for t in texts:
 		t["age"] += delta

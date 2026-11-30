@@ -33,4 +33,11 @@ func _initialize() -> void:
 	print("best seed of 5: %s" % str(ranked[0]) if not ranked.is_empty() else "rank_seeds returned nothing")
 	if ranked.is_empty():
 		failures += 1
+	# The video encoder is registered on every platform (it only encodes on Android).
+	if not ClassDB.class_exists("VideoEncoder"):
+		push_error("VideoEncoder did not load")
+		failures += 1
+	else:
+		var enc: RefCounted = ClassDB.instantiate("VideoEncoder")
+		print("VideoEncoder loaded, hardware encoding supported here: %s" % enc.is_supported())
 	quit(1 if failures > 0 else 0)

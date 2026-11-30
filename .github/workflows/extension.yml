@@ -1,0 +1,70 @@
+name: Extension
+
+# Compile check for the GDExtension on Android (where the MediaCodec video encoder lives) and the
+# unit test of the encoder's RGB -> YUV conversion. The full APK is built by "Release APK".
+
+on:
+  push:
+    branches: [main]
+    paths: ["extension/**", "sim-core/**", ".gitmodules", ".github/workflows/extension.yml"]
+  pull_request:
+    paths: ["extension/**", "sim-core/**", ".gitmodules", ".github/workflows/extension.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: "28.1.13356709"
+
+jobs:
+  yuv:
+    name: YUV conversion test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: c++ -std=c++17 -O2 -Wall -Wextra -Werror -I extension/src extension/tests/yuv_test.cpp -o yuv_test
+      - run: ./yuv_test
+
+  android:
+    name: GDExtension · Android arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install scons
+      - name: Android NDK
+        run: |
+          SDKMANAGER="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "ndk;${NDK_VERSION}" > /dev/null
+      - name: Cache SCons objects
+        uses: actions/cache@v4
+        with:
+          path: extension/build
+          key: scons-android-${{ hashFiles('.gitmodules', 'third_party/godot-cpp/**/*.py', 'extension/SConstruct') }}-${{ github.sha }}
+          restore-keys: |
+            scons-android-${{ hashFiles('.gitmodules', 'third_party/godot-cpp/**/*.py', 'extension/SConstruct') }}-
+      - name: Build
+        working-directory: extension
+        run: scons platform=android target=template_release arch=arm64 ndk_version="${NDK_VERSION}" -j"$(nproc)"
+      - name: Encoder symbols linked
+        run: |
+          LIB=app/bin/libarena.android.template_release.arm64.so
+          NM="$(ls "$ANDROID_HOME"/ndk/${NDK_VERSION}/toolchains/llvm/prebuilt/*/bin/llvm-nm | head -1)"
+          "$NM" -D --undefined-only "$LIB" | grep -E "AMediaCodec_createEncoderByType|AMediaMuxer_new|eglCreateContext"
+          # API 26+ entry points must be resolved at runtime (minSdk is 24), never linked directly.
+          if "$NM" -D --undefined-only "$LIB" | grep -E "AMediaCodec_createInputSurface|AMediaCodec_signalEndOfInputStream"; then
+            echo "::error::API 26 symbols are linked directly; the library would not load on Android 7"
+            exit 1
+          fi

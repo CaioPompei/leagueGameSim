@@ -1,4 +1,5 @@
 #include "arena_sim.h"
+#include "video_encoder.h"
 
 #include <gdextension_interface.h>
 #include <godot_cpp/core/class_db.hpp>
@@ -10,6 +11,7 @@ using namespace godot;
 static void initialize_arena_module(ModuleInitializationLevel level) {
 	if (level != MODULE_INITIALIZATION_LEVEL_SCENE) return;
 	GDREGISTER_CLASS(ArenaSim);
+	GDREGISTER_CLASS(VideoEncoder);
 }
 
 static void uninitialize_arena_module(ModuleInitializationLevel level) {

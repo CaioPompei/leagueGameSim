@@ -10,7 +10,7 @@ A mobile platform to create competitors, build arenas, simulate physics-driven m
 | `extension/` | GDExtension that exposes the core to Godot (`ArenaSim` class). |
 | `app/` | Godot 4 app (2D): menu, match, 9:16 overlay and results. |
 | `third_party/` | Submodules: Box2D v3.2.0 and godot-cpp (branch 4.5). |
-| `.github/workflows/` | Workflow that builds the APK for every published release. |
+| `.github/workflows/` | Determinism checks, the Android build of the extension, and the APK for every published release. |
 
 ## Game modes (MVP)
 
@@ -45,6 +45,23 @@ For quick testing you can jump straight into a match:
 
 ```bash
 godot --path app res://scenes/match.tscn -- --mode=last_standing --seed=7 --count=8 --shapes=1
+```
+
+## Exporting videos (MP4)
+
+The match screen has an **Export video** button (also on the results card). It replays the same match (same config and seed, so the same match) off screen and writes a 1080x1920, 60 fps H.264 MP4:
+
+- Every video frame is one sim tick (1/60 s), rendered into a `SubViewport` with `RenderingServer.force_draw()`. Godot's render loop is switched off while exporting and the window is only presented four times a second for the progress bar, so the export is not limited by the screen's refresh rate.
+- **Android**: the `VideoEncoder` class in the extension (`extension/src/video_encoder.cpp`) uses the hardware encoder through the NDK (MediaCodec + MediaMuxer). On Android 8.0+ the viewport's GL texture is copied on the GPU into the encoder's input surface (`mediacodec-surface`). If that path cannot start, frames are read back and converted to YUV on the CPU (`mediacodec-buffer`). The file is written to the app folder and then copied to `Movies/LeagueGameSim` (gallery) on Android 11+.
+- **Desktop**: the native encoder is Android-only; the export uses `ffmpeg` (libx264) if it is on the `PATH` or in the `FFMPEG` environment variable.
+
+**Benchmark**: the menu's *Video export benchmark (60 s)* renders a fixed 60 s clip of the selected match and shows the time taken, the real-time factor and the per-frame split (logic, render, encode). Each run is appended as one JSON line to `user://exports/benchmarks.jsonl` and printed to the log as `EXPORT_RESULT {...}` (see it with `adb logcat -s godot`). The target is 60 s of video in at most 60 s on a mid-range phone. After a GPU run, *Try CPU path* repeats it with the buffer input to compare.
+
+From the command line (desktop):
+
+```bash
+godot --path app res://scenes/export.tscn -- --mode=race --seed=7 --quit=1           # whole match
+godot --path app res://scenes/export.tscn -- --mode=race --seed=7 --bench=1 --quit=1 # 60 s benchmark
 ```
 
 ## Building the APK

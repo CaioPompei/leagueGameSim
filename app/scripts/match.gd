@@ -1,6 +1,10 @@
 extends Control
 ## One match: runs the ArenaSim at a fixed 60 Hz, interpolates for the screen, turns sim events
 ## into on-screen reactions and lays out the 9:16 video overlay (title, roster, phase, footer).
+##
+## In export mode (set by the video exporter before the node enters the tree) nothing runs on its
+## own: the exporter calls advance_frame() once per video frame, which steps exactly one sim tick,
+## and the buttons are left out of the picture.
 
 const HEADER_H := 470.0
 const FOOTER_H := 110.0
@@ -33,12 +37,16 @@ var paused := false
 var clean_mode := false
 var go_flash := 0.0
 var results_shown := false
+var export_mode := false
 
 
 func _ready() -> void:
 	theme = Game.make_theme()
-	cfg = Game.config if not Game.config.is_empty() else Game.make_config()
+	if cfg.is_empty():
+		cfg = Game.config if not Game.config.is_empty() else Game.make_config()
 	_build_ui()
+	view.manual_clock = export_mode
+	controls.visible = not export_mode
 	sim = Game.new_sim()
 	if sim == null:
 		big_label.text = tr("ArenaSim extension missing")
@@ -73,11 +81,26 @@ func _start() -> void:
 
 # ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
+	if not export_mode:
+		_advance(delta)
+
+
+## Export mode: one video frame = one sim tick, whatever the real frame time is.
+func advance_frame(dt: float = SimC.DT) -> void:
+	acc = 0.0
+	_advance(dt)
+	view.alpha = 1.0  # draw the tick just simulated, no interpolation between video frames
+	view.advance(dt)
+
+
+func _advance(delta: float) -> void:
 	if sim == null or not sim.is_ready():
 		return
 	go_flash = maxf(0.0, go_flash - delta)
 	if not paused:
 		acc += delta * speed
+		if export_mode:
+			acc = SimC.DT
 		var steps := 0
 		while acc >= SimC.DT and steps < 12 and not sim.is_done():
 			view.prev = view.curr
@@ -281,6 +304,7 @@ func _build_ui() -> void:
 	speed_button = _small_button("1x", _cycle_speed)
 	controls.add_child(speed_button)
 	controls.add_child(_small_button(tr("Clean mode"), _toggle_clean))
+	controls.add_child(_small_button(tr("Export video"), _export_video))
 
 
 func _layout() -> void:
@@ -302,6 +326,12 @@ func _toggle_pause() -> void:
 func _cycle_speed() -> void:
 	speed = {1.0: 2.0, 2.0: 0.5, 0.5: 1.0}.get(speed, 1.0)
 	speed_button.text = ("%sx" % speed).replace(".0x", "x")
+
+
+func _export_video() -> void:
+	# The sim is deterministic, so the exporter replays exactly this match from its config.
+	Game.config = cfg
+	get_tree().change_scene_to_file("res://scenes/export.tscn")
 
 
 func _toggle_clean() -> void:
@@ -351,13 +381,15 @@ func _show_results() -> void:
 		col.add_child(row)
 	col.add_child(_label(tr("excitement %d/100") % int(sim.get_excitement()), 30, Color("#8f8bb0"), 0))
 
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 16)
-	buttons.add_child(_small_button(tr("Rematch"), _start, 38))
-	buttons.add_child(_small_button(tr("New seed"), _new_seed, 38))
-	buttons.add_child(_small_button(tr("Menu"), func(): get_tree().change_scene_to_file("res://scenes/menu.tscn"), 38))
-	col.add_child(buttons)
+	if not export_mode:
+		var buttons := HBoxContainer.new()
+		buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+		buttons.add_theme_constant_override("separation", 16)
+		buttons.add_child(_small_button(tr("Rematch"), _start, 38))
+		buttons.add_child(_small_button(tr("New seed"), _new_seed, 38))
+		buttons.add_child(_small_button(tr("Video"), _export_video, 38))
+		buttons.add_child(_small_button(tr("Menu"), func(): get_tree().change_scene_to_file("res://scenes/menu.tscn"), 38))
+		col.add_child(buttons)
 	results.position = (size - results.get_combined_minimum_size()) * 0.5
 
 
