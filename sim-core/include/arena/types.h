@@ -40,6 +40,7 @@ struct CompetitorDef {
 	float friction = 0.4f;
 	float speed = 3.0f; // max self-propelled speed, m/s
 	float accel = 1.0f; // multiplier on steering strength
+	int team = -1;      // competitors on the same team never target each other; -1 = own team
 	Personality personality;
 };
 
@@ -53,6 +54,25 @@ struct ObstacleDef {
 	float bounce = 0.2f;
 };
 
+// Arena pieces that game modes depend on. A mode lists the pieces it needs (a race needs a finish
+// line and a spawn line); content validation checks them before a match is ever built.
+struct FinishLineDef {
+	bool present = false;
+	float y = 1.5f; // crossing this line finishes (direction inferred from the spawn line)
+};
+
+struct SpawnLineDef {
+	bool present = false;
+	float y = 14.5f;
+	float margin = 0.9f; // distance from the side walls to the outer lanes
+};
+
+struct PlatformDef {
+	bool present = false;
+	float x = 4.5f, y = 8.0f; // centre
+	float radius = 4.0f;      // starting radius; falling off the edge eliminates
+};
+
 struct ArenaDef {
 	float width = 9.0f;
 	float height = 16.0f;
@@ -60,6 +80,9 @@ struct ArenaDef {
 	float gravity = 0.0f; // m/s^2 along +y (only meaningful for side view)
 	bool walls = true;
 	std::vector<ObstacleDef> obstacles;
+	FinishLineDef finish;
+	SpawnLineDef spawn;
+	PlatformDef platform;
 };
 
 struct ModeParams {
@@ -70,18 +93,13 @@ struct ModeParams {
 	float celebrationSeconds = 2.5f;
 	float settleSeconds = 4.0f;  // Race/RLGL: time allowed after the winner before ranking the rest
 
-	// Race and Red Light Green Light
-	float startY = 14.5f;
-	float finishY = 1.5f; // crossing this line finishes (direction inferred from startY)
-
 	// Red Light Green Light
 	float greenMin = 1.5f, greenMax = 4.0f;
 	float redMin = 1.5f, redMax = 3.0f;
 	float moveTolerance = 0.35f; // m/s allowed during red
 	float redGrace = 0.45f;      // seconds after red before checks start
 
-	// Last Standing
-	float platformRadius = 4.0f;
+	// Last Standing (the platform itself is an arena piece)
 	float minPlatformRadius = 1.3f;
 	float shrinkStartSeconds = 12.0f;
 };

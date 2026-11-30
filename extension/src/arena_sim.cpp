@@ -67,7 +67,19 @@ arena::MatchConfig parse_config(const Dictionary& c) {
 		}
 	}
 
+	// Arena pieces. Older configs carried them in "mode" (start_y, finish_y, platform_radius).
 	Dictionary m = sub(c, "mode");
+	Dictionary finish = sub(a, "finish"), spawn = sub(a, "spawn"), platform = sub(a, "platform");
+	cfg.arena.finish.present = !finish.is_empty() || m.has("finish_y");
+	cfg.arena.finish.y = num(finish, "y", num(m, "finish_y", cfg.arena.finish.y));
+	cfg.arena.spawn.present = !spawn.is_empty() || m.has("start_y");
+	cfg.arena.spawn.y = num(spawn, "y", num(m, "start_y", cfg.arena.spawn.y));
+	cfg.arena.spawn.margin = num(spawn, "margin", cfg.arena.spawn.margin);
+	cfg.arena.platform.present = !platform.is_empty() || m.has("platform_radius");
+	cfg.arena.platform.x = num(platform, "x", cfg.arena.width * 0.5f);
+	cfg.arena.platform.y = num(platform, "y", cfg.arena.height * 0.5f);
+	cfg.arena.platform.radius = num(platform, "radius", num(m, "platform_radius", cfg.arena.platform.radius));
+
 	String kind = str(m, "kind", "race");
 	cfg.mode.kind = kind == "last_standing" ? arena::ModeKind::LastStanding
 	                : kind == "red_light"   ? arena::ModeKind::RedLightGreenLight
@@ -77,15 +89,12 @@ arena::MatchConfig parse_config(const Dictionary& c) {
 	cfg.mode.maxSeconds = num(m, "max_seconds", cfg.mode.maxSeconds);
 	cfg.mode.celebrationSeconds = num(m, "celebration", cfg.mode.celebrationSeconds);
 	cfg.mode.settleSeconds = num(m, "settle", cfg.mode.settleSeconds);
-	cfg.mode.startY = num(m, "start_y", cfg.mode.startY);
-	cfg.mode.finishY = num(m, "finish_y", cfg.mode.finishY);
 	cfg.mode.greenMin = num(m, "green_min", cfg.mode.greenMin);
 	cfg.mode.greenMax = num(m, "green_max", cfg.mode.greenMax);
 	cfg.mode.redMin = num(m, "red_min", cfg.mode.redMin);
 	cfg.mode.redMax = num(m, "red_max", cfg.mode.redMax);
 	cfg.mode.moveTolerance = num(m, "move_tolerance", cfg.mode.moveTolerance);
 	cfg.mode.redGrace = num(m, "red_grace", cfg.mode.redGrace);
-	cfg.mode.platformRadius = num(m, "platform_radius", cfg.mode.platformRadius);
 	cfg.mode.minPlatformRadius = num(m, "min_platform_radius", cfg.mode.minPlatformRadius);
 	cfg.mode.shrinkStartSeconds = num(m, "shrink_start", cfg.mode.shrinkStartSeconds);
 
@@ -106,6 +115,7 @@ arena::MatchConfig parse_config(const Dictionary& c) {
 			def.friction = num(d, "friction", def.friction);
 			def.speed = num(d, "speed", def.speed);
 			def.accel = num(d, "accel", def.accel);
+			def.team = static_cast<int>(num(d, "team", -1.0f));
 			Dictionary p = sub(d, "personality");
 			def.personality.aggression = num(p, "aggression", def.personality.aggression);
 			def.personality.caution = num(p, "caution", def.personality.caution);

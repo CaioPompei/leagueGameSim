@@ -26,7 +26,10 @@ if(ARENA_SANITIZE AND NOT MSVC)
 	add_link_options(-fsanitize=address,undefined)
 endif()
 
-add_library(arena_core STATIC src/simulation.cpp)
+add_library(arena_core STATIC
+	src/simulation.cpp
+	src/systems.cpp
+	src/modes.cpp)
 target_include_directories(arena_core PUBLIC include)
 target_link_libraries(arena_core PUBLIC box2d)
 if(NOT MSVC)

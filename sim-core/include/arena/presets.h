@@ -1,7 +1,7 @@
 #pragma once
 
-// Built-in example configs. Used by tests and the headless CLI; the app keeps its own content
-// as JSON data and converts it to MatchConfig through the GDExtension.
+// Built-in example configs written in code. The golden hashes in tests/golden_hashes.txt are
+// recorded from these, so they must never change. Real content lives in app/content/*.json.
 
 #include "arena/types.h"
 
@@ -33,8 +33,8 @@ inline MatchConfig makePreset(ModeKind kind, int competitors, uint64_t seed) {
 
 	switch (kind) {
 	case ModeKind::Race: {
-		cfg.mode.startY = 14.5f;
-		cfg.mode.finishY = 1.5f;
+		cfg.arena.spawn = {true, 14.5f, 0.9f};
+		cfg.arena.finish = {true, 1.5f};
 		cfg.mode.maxSeconds = 60.0f;
 		ObstacleDef bumper;
 		bumper.kind = ObstacleKind::Bumper;
@@ -58,7 +58,7 @@ inline MatchConfig makePreset(ModeKind kind, int competitors, uint64_t seed) {
 	}
 	case ModeKind::LastStanding: {
 		cfg.arena.walls = false;
-		cfg.mode.platformRadius = 4.0f;
+		cfg.arena.platform = {true, cfg.arena.width * 0.5f, cfg.arena.height * 0.5f, 4.0f};
 		cfg.mode.maxSeconds = 60.0f;
 		for (auto& c : cfg.competitors) c.bounce = 0.6f;
 		ObstacleDef spinner;
@@ -73,8 +73,8 @@ inline MatchConfig makePreset(ModeKind kind, int competitors, uint64_t seed) {
 		break;
 	}
 	case ModeKind::RedLightGreenLight: {
-		cfg.mode.startY = 14.0f;
-		cfg.mode.finishY = 3.0f;
+		cfg.arena.spawn = {true, 14.0f, 0.9f};
+		cfg.arena.finish = {true, 3.0f};
 		cfg.mode.maxSeconds = 90.0f;
 		break;
 	}
