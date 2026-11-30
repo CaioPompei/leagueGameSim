@@ -70,7 +70,8 @@ English is the source language. Every user-facing string goes through `tr()`, so
 - No libc `sin/cos/atan2` in simulation logic: only `b2ComputeCosSin` / `b2Atan2`, which match across platforms.
 - Compiled with `-ffp-contract=off` (no automatic FMA on ARM).
 - Randomness only comes from PCG32 seeded by the match seed, with a separate stream per system.
-- `arena_tests` prints "golden" hashes; they must be identical on x86_64 and ARM.
+- `arena_tests` compares each mode against the versioned hashes in `sim-core/tests/golden_hashes.txt`. The `Determinism` workflow runs it on every push and pull request on Linux x86_64, Linux arm64 and macOS arm64 (GCC and Clang), and every platform must match.
+- When a change alters simulation behaviour on purpose, bump `kEngineVersion` and regenerate the file with `ARENA_UPDATE_GOLDEN=1 ./sim-core/build/arena_tests`.
 
 ## Commit messages
 
