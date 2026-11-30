@@ -1,0 +1,201 @@
+name: Release APK
+
+# Builds the Android APK when a release is published from main and attaches it to the release.
+# "Run workflow" (workflow_dispatch) builds the same APK from main without a release, as an artifact.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_STATUS: "stable"
+  NDK_VERSION: "28.1.13356709"
+
+jobs:
+  apk:
+    name: Build APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || 'main' }}
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Release must point to a commit on main
+        if: github.event_name == 'release'
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Tag ${{ github.event.release.tag_name }} is not on main. Create the release from main."
+            exit 1
+          fi
+
+      - name: Version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            NAME="${{ github.event.release.tag_name }}"
+          else
+            NAME="0.0.0-main.${{ github.run_number }}"
+          fi
+          NAME="${NAME#v}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "file=LeagueGameSim-$NAME.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Python + SCons
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install scons
+
+      - name: Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Android NDK and build tools (runner SDK)
+        run: |
+          set -e
+          SDKMANAGER="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          echo "Using $SDKMANAGER (ANDROID_HOME=$ANDROID_HOME)"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" --install "ndk;${NDK_VERSION}" "build-tools;35.0.0" "platforms;android-35" "platform-tools" > /dev/null
+          ls "$ANDROID_HOME/ndk"
+
+      - name: sim-core tests (determinism)
+        run: |
+          cmake -S sim-core -B sim-core/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build sim-core/build -j"$(nproc)"
+          ./sim-core/build/arena_tests
+
+      - name: Cache SCons objects
+        uses: actions/cache@v4
+        with:
+          path: extension/build
+          key: scons-${{ runner.os }}-${{ hashFiles('.gitmodules', 'third_party/godot-cpp/**/*.py', 'extension/SConstruct') }}-${{ github.sha }}
+          restore-keys: |
+            scons-${{ runner.os }}-${{ hashFiles('.gitmodules', 'third_party/godot-cpp/**/*.py', 'extension/SConstruct') }}-
+
+      - name: Build GDExtension (Android arm64, release)
+        working-directory: extension
+        run: scons platform=android target=template_release arch=arm64 -j"$(nproc)"
+
+      - name: Build GDExtension (Linux, editor/headless)
+        working-directory: extension
+        run: scons platform=linux target=template_debug -j"$(nproc)"
+
+      - name: Cache Godot and export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_STATUS }}
+
+      - name: Download Godot and export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          V="${GODOT_VERSION}-${GODOT_STATUS}"
+          BASE="https://github.com/godotengine/godot/releases/download/${V}"
+          mkdir -p ~/godot ~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}
+          curl -fsSL -o /tmp/godot.zip "${BASE}/Godot_v${V}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${V}_linux.x86_64 ~/godot/godot
+          curl -fsSL -o /tmp/templates.tpz "${BASE}/Godot_v${V}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          mv /tmp/templates/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_STATUS}/
+
+      - name: Editor settings (Android SDK + debug keystore)
+        run: |
+          set -e
+          keytool -genkeypair -v -keystore "$HOME/debug.keystore" -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
+          MINOR="$(echo "$GODOT_VERSION" | cut -d. -f1-2)"
+          mkdir -p ~/.config/godot
+          for f in editor_settings-4.tres "editor_settings-${MINOR}.tres"; do
+            cat > ~/.config/godot/$f <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_HOME}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          done
+
+      - name: Import project
+        run: ~/godot/godot --headless --path app --import || true
+
+      - name: Smoke test (headless match through the GDExtension)
+        run: ~/godot/godot --headless --path app --script res://tests/smoke_test.gd
+
+      - name: Set version in export preset
+        run: |
+          sed -i "s/^version\/code=.*/version\/code=${{ steps.version.outputs.code }}/" app/export_presets.cfg
+          sed -i "s/^version\/name=.*/version\/name=\"${{ steps.version.outputs.name }}\"/" app/export_presets.cfg
+
+      - name: Export APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -e
+          mkdir -p app/export
+          OUT="export/${{ steps.version.outputs.file }}"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$HOME/release.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/release.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEYSTORE_ALIAS"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::Keystore secrets not set: the APK is signed with a throwaway key. It installs fine, but every build has a different key (uninstall before updating) and it cannot go to the Play Store."
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$HOME/debug.keystore"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_USER="androiddebugkey"
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="android"
+          fi
+          ~/godot/godot --headless --path app --export-release "Android" "$OUT"
+          test -s "app/$OUT"
+          ls -la app/export
+
+      - name: Check APK contents
+        run: |
+          APK="app/export/${{ steps.version.outputs.file }}"
+          unzip -l "$APK" | grep -E "lib/arm64-v8a/|assets/bin/" || true
+          SIZE="$(unzip -l "$APK" | awk '/lib\/arm64-v8a\/libarena/ {print $1}')"
+          if [ -z "$SIZE" ] || [ "$SIZE" -lt 100000 ]; then
+            echo "::error::libarena is missing or empty in the APK (size: ${SIZE:-0})"
+            exit 1
+          fi
+          echo "libarena in APK: $SIZE bytes"
+
+      - name: Attach APK to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" "app/export/${{ steps.version.outputs.file }}" --clobber
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.file }}
+          path: app/export/${{ steps.version.outputs.file }}
+          if-no-files-found: error
