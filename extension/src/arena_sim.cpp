@@ -1,5 +1,7 @@
 #include "arena_sim.h"
 
+#include "content_library.h"
+
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
@@ -63,6 +65,7 @@ arena::MatchConfig parse_config(const Dictionary& c) {
 			d.angle = num(o, "angle", 0.0f);
 			d.spin = num(o, "spin", 0.0f);
 			d.bounce = num(o, "bounce", d.bounce);
+			d.strength = num(o, "strength", d.strength);
 			cfg.arena.obstacles.push_back(d);
 		}
 	}
@@ -138,6 +141,35 @@ bool ArenaSim::setup(const Dictionary& config) {
 	}
 	sim_ = std::make_unique<arena::Simulation>(cfg);
 	return true;
+}
+
+bool ArenaSim::setup_match(const Ref<ContentLibrary>& library, const Dictionary& match) {
+	if (library.is_null()) {
+		UtilityFunctions::push_error("ArenaSim.setup_match: no ContentLibrary");
+		sim_.reset();
+		return false;
+	}
+	arena::content::ResolvedMatch r = library->library().resolve(variant_to_json(match));
+	if (!r.ok()) {
+		for (const auto& e : r.errors) UtilityFunctions::push_error("ArenaSim.setup_match: ", String::utf8(e.c_str()));
+		sim_.reset();
+		return false;
+	}
+	sim_ = std::make_unique<arena::Simulation>(r.config);
+	return true;
+}
+
+Dictionary ArenaSim::get_result() const {
+	Dictionary d;
+	if (!sim_) return d;
+	d["ticks"] = static_cast<int64_t>(sim_->tick());
+	d["winner"] = static_cast<int64_t>(sim_->winner());
+	Array ranking;
+	for (int i : sim_->ranking()) ranking.push_back(static_cast<int64_t>(i));
+	d["ranking"] = ranking;
+	d["stateHash"] = get_state_hash();
+	d["excitement"] = static_cast<double>(sim_->excitement());
+	return d;
 }
 
 void ArenaSim::step(int ticks) {
@@ -243,6 +275,8 @@ int ArenaSim::get_engine_version() const { return static_cast<int>(arena::kEngin
 
 void ArenaSim::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("setup", "config"), &ArenaSim::setup);
+	ClassDB::bind_method(D_METHOD("setup_match", "library", "match"), &ArenaSim::setup_match);
+	ClassDB::bind_method(D_METHOD("get_result"), &ArenaSim::get_result);
 	ClassDB::bind_method(D_METHOD("step", "ticks"), &ArenaSim::step, DEFVAL(1));
 	ClassDB::bind_method(D_METHOD("is_ready"), &ArenaSim::is_ready);
 	ClassDB::bind_method(D_METHOD("is_done"), &ArenaSim::is_done);

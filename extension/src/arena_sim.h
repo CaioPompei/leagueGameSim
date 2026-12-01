@@ -2,6 +2,7 @@
 
 #include "arena/simulation.h"
 
+#include <godot_cpp/classes/ref.hpp>
 #include <godot_cpp/classes/ref_counted.hpp>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
@@ -12,8 +13,11 @@
 
 namespace godot {
 
-// GDScript-facing wrapper around arena::Simulation. The config is a Dictionary with the same
-// shape as the app's JSON content (see app/scripts/content.gd).
+class ContentLibrary;
+
+// GDScript-facing wrapper around arena::Simulation. Set it up from a Match document through
+// ContentLibrary (setup_match), or from a config Dictionary (setup), which is what
+// ContentLibrary.resolve_match returns.
 class ArenaSim : public RefCounted {
 	GDCLASS(ArenaSim, RefCounted)
 
@@ -22,6 +26,10 @@ public:
 	static constexpr int kObstacleStride = 3;   // x, y, angle
 
 	bool setup(const Dictionary& config);
+	// Plays a Match document resolved through the content library.
+	bool setup_match(const Ref<ContentLibrary>& library, const Dictionary& match);
+	// {ticks, winner, ranking, stateHash, excitement}: the "result" block of a Match document.
+	Dictionary get_result() const;
 	void step(int ticks);
 	bool is_ready() const;
 	bool is_done() const;

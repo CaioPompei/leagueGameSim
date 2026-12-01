@@ -1,4 +1,5 @@
 #include "arena_sim.h"
+#include "content_library.h"
 #include "match_audio.h"
 #include "video_encoder.h"
 
@@ -11,6 +12,7 @@ using namespace godot;
 
 static void initialize_arena_module(ModuleInitializationLevel level) {
 	if (level != MODULE_INITIALIZATION_LEVEL_SCENE) return;
+	GDREGISTER_CLASS(ContentLibrary);
 	GDREGISTER_CLASS(ArenaSim);
 	GDREGISTER_CLASS(VideoEncoder);
 	GDREGISTER_CLASS(MatchAudio);

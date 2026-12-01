@@ -147,6 +147,9 @@ jobs:
       - name: Smoke test (headless match through the GDExtension)
         run: ~/godot/godot --headless --path app --script res://tests/smoke_test.gd
 
+      - name: Content test (ContentLibrary and Match files through the GDExtension)
+        run: ~/godot/godot --headless --path app --script res://tests/content_test.gd
+
       - name: Set version in export preset
         run: |
           sed -i "s/^version\/code=.*/version\/code=${{ steps.version.outputs.code }}/" app/export_presets.cfg
