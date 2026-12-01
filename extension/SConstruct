@@ -23,6 +23,11 @@ if env.get("is_msvc", False):
 else:
     env.Append(CCFLAGS=["-ffp-contract=off", "-fno-fast-math"])
 
+# godot-cpp links libstdc++ statically. Keep its symbols private: with a window open, Mesa loads the
+# system libstdc++ and its locale symbols would mix with ours, crashing the first JSON number parse.
+if env["platform"] == "linux":
+    env.Append(LINKFLAGS=["-Wl,--exclude-libs,ALL"])
+
 env.Append(CPPPATH=["src/", "../sim-core/include/", "../third_party/box2d/include/"])
 
 # Hardware video encoder (src/video_encoder.cpp): MediaCodec/MediaMuxer from the NDK, plus EGL and
