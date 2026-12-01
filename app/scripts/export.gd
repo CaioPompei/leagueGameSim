@@ -20,6 +20,10 @@ const MAX_SECONDS := 300.0
 const UI_REFRESH_MSEC := 250
 const LOG_PATH := "user://exports/benchmarks.jsonl"
 
+## Emitted with the report when the file is done (or failed / was cancelled), for app screens
+## that host the exporter and draw their own progress.
+signal finished(report: Dictionary)
+
 enum Backend { NONE, NATIVE_SURFACE, NATIVE_BUFFER, FFMPEG }
 const BACKEND_NAMES := ["none", "mediacodec-surface", "mediacodec-buffer", "ffmpeg-libx264"]
 
@@ -276,6 +280,7 @@ func _finish(error: String) -> void:
 		report["gallery_file"] = _copy_to_gallery()
 	_log_report(report)
 	_show_report(report)
+	finished.emit(report)
 	if Game.quit_after_export:
 		get_tree().quit(0 if report["ok"] else 1)
 
@@ -411,6 +416,7 @@ func _restart(mode: int) -> void:
 
 
 func _fail(msg: String) -> void:
+	finished.emit({"ok": false, "error": msg})
 	title_label.text = tr("Export failed")
 	status_label.text = msg
 	for c in buttons.get_children():
