@@ -1,8 +1,10 @@
 #include "arena/json.h"
 
+#include <clocale>
 #include <cmath>
-#include <locale>
-#include <sstream>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 
 namespace arena::json {
 
@@ -10,14 +12,87 @@ namespace {
 const Value kNull;
 constexpr int kMaxDepth = 64;
 
+// Numbers never go through iostreams or std::locale: the GDExtension can end up with two C++
+// runtimes loaded (its own static one and the system's), and mixing their locale objects crashes.
+//
+// Parsing: the digits become an exact integer and a power of ten; when both fit a double exactly
+// (up to 2^53 and 10^22), one IEEE multiplication or division gives the correctly rounded result,
+// the same on every platform (Clinger's fast path). Longer numbers fall back to strtod, with the
+// decimal point adapted to the C locale.
+const double kPow10[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
+                         1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+
+char localeDecimalPoint() {
+	const struct lconv* lc = std::localeconv();
+	return lc && lc->decimal_point && lc->decimal_point[0] ? lc->decimal_point[0] : '.';
+}
+
+// s must be a valid JSON number.
 double parseDouble(const std::string& s, bool& ok) {
-	// The classic locale makes this independent of the device language ("0.5", never "0,5").
-	std::istringstream in(s);
-	in.imbue(std::locale::classic());
-	double d = 0.0;
-	in >> d;
-	ok = !in.fail() && in.peek() == std::char_traits<char>::eof() && std::isfinite(d);
+	size_t i = 0;
+	const bool neg = !s.empty() && s[0] == '-';
+	if (neg) ++i;
+	uint64_t mant = 0;
+	int digits = 0;  // significant digits kept in mant
+	int exp10 = 0;
+	bool exact = true;
+	auto digit = [&](char c, bool fraction) {
+		if (mant == 0 && c == '0') {
+			if (fraction) --exp10;
+			return;
+		}
+		if (digits < 19) {
+			mant = mant * 10u + static_cast<uint64_t>(c - '0');
+			++digits;
+			if (fraction) --exp10;
+		} else {
+			if (c != '0') exact = false;
+			if (!fraction) ++exp10;
+		}
+	};
+	while (i < s.size() && s[i] >= '0' && s[i] <= '9') digit(s[i++], false);
+	if (i < s.size() && s[i] == '.') {
+		++i;
+		while (i < s.size() && s[i] >= '0' && s[i] <= '9') digit(s[i++], true);
+	}
+	if (i < s.size() && (s[i] == 'e' || s[i] == 'E')) {
+		++i;
+		bool eneg = false;
+		if (s[i] == '+' || s[i] == '-') eneg = s[i++] == '-';
+		long e = 0;
+		while (i < s.size() && s[i] >= '0' && s[i] <= '9') {
+			if (e < 100000) e = e * 10 + (s[i] - '0');
+			++i;
+		}
+		exp10 += static_cast<int>(eneg ? -e : e);
+	}
+	ok = true;
+	if (mant == 0) return neg ? -0.0 : 0.0;
+	if (exact && mant <= (uint64_t(1) << 53) && exp10 >= -22 && exp10 <= 22) {
+		double d = static_cast<double>(mant);
+		d = exp10 >= 0 ? d * kPow10[exp10] : d / kPow10[-exp10];
+		return neg ? -d : d;
+	}
+	std::string c = s;
+	const char point = localeDecimalPoint();
+	for (char& ch : c)
+		if (ch == '.') ch = point;
+	char* end = nullptr;
+	double d = std::strtod(c.c_str(), &end);
+	ok = end && *end == '\0' && std::isfinite(d);
 	return d;
+}
+
+// printf without the locale's decimal comma.
+std::string printNumber(const char* format, int precision, double n) {
+	char buf[64];
+	std::snprintf(buf, sizeof(buf), format, precision, n);
+	const char point = localeDecimalPoint();
+	std::string out(buf);
+	if (point != '.')
+		for (char& ch : out)
+			if (ch == point) ch = '.';
+	return out;
 }
 
 class Parser {
@@ -421,24 +496,16 @@ std::string dump(const Value& v, int indent) {
 std::string formatNumber(double n) {
 	if (!std::isfinite(n)) return "null";
 	if (std::floor(n) == n && std::fabs(n) < 1e15) {
-		std::ostringstream o;
-		o.imbue(std::locale::classic());
-		o << static_cast<long long>(n);
-		return o.str();
+		char buf[32];
+		std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(n));
+		return buf;
 	}
 	for (int precision = 1; precision <= 17; ++precision) {
-		std::ostringstream o;
-		o.imbue(std::locale::classic());
-		o.precision(precision);
-		o << n;
+		std::string text = printNumber("%.*g", precision, n);
 		bool ok = false;
-		if (parseDouble(o.str(), ok) == n && ok) return o.str();
+		if (parseDouble(text, ok) == n && ok) return text;
 	}
-	std::ostringstream o;
-	o.imbue(std::locale::classic());
-	o.precision(17);
-	o << n;
-	return o.str();
+	return printNumber("%.*g", 17, n);
 }
 
 } // namespace arena::json
