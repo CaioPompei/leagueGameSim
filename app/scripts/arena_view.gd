@@ -2,10 +2,12 @@ class_name ArenaView
 extends Node2D
 ## Draws one match from sim snapshots. Reads state only; never changes the simulation.
 
-const FLOOR := Color("#f2e3c6")
-const FLOOR_DARK := Color("#e4cfa6")
-const VOID := Color("#2a2838")
-const INK := Color("#1b1a27")
+# Rebuliço palette (see ui/rb.gd)
+const FLOOR := Color("#FFF7EE")
+const FLOOR_DARK := Color("#F1E4D2")
+const VOID := Color("#241133")
+const INK := Color("#241133")
+const EXPR_FACE := {"neutral": "neutro", "angry": "esforco", "scared": "susto", "happy": "alegria", "sad": "ko"}
 
 var ppm := 80.0
 var config: Dictionary = {}
@@ -26,11 +28,13 @@ var time := 0.0
 var manual_clock := false  # true while exporting: the exporter advances time one video frame at a time
 
 var _font: Font
+var _display: Font
 var _bubble_style: StyleBoxFlat
 
 
 func _ready() -> void:
-	_font = ThemeDB.fallback_font
+	_font = RB.text_font(900)
+	_display = RB.display_font()
 	_bubble_style = StyleBoxFlat.new()
 	_bubble_style.bg_color = Color.WHITE
 	_bubble_style.set_corner_radius_all(18)
@@ -112,26 +116,36 @@ func _draw_floor() -> void:
 		var r0: float = mode.get("platform_radius", 4.0) * ppm
 		draw_arc(c, r0, 0, TAU, 96, Color(1, 1, 1, 0.12), 4.0, true)
 		var r := platform_radius * ppm
-		draw_circle(c, r + 10, FLOOR_DARK)
-		draw_circle(c, r, FLOOR)
-		for k in range(3):
-			draw_arc(c, r * (0.33 + 0.33 * k), 0, TAU, 96, Color(0, 0, 0, 0.05), 3.0, true)
-		draw_arc(c, r, 0, TAU, 128, Color("#e5484d"), 6.0, true)
+		draw_circle(c, r + 10, INK.lightened(0.15))
+		draw_circle(c, r, Color("#FFC531"))
+		draw_circle(c, r * 0.3, Color(1, 1, 1, 0.35))
+		var segs := 36
+		for k in segs:
+			var a0 := TAU * k / segs
+			draw_arc(c, r * 0.86, a0, a0 + TAU / segs * 0.5, 4, Color("#FF4B3E"), 8.0, true)
+		draw_arc(c, r, 0, TAU, 128, INK, 8.0, true)
 		return
 
-	draw_rect(Rect2(0, 0, w, h), FLOOR)
+	draw_rect(Rect2(0, 0, w, h), Color(config.get("floor", "#BDF2D5")))
+	var track := StyleBoxFlat.new()
+	track.bg_color = FLOOR
+	track.border_color = INK
+	track.set_border_width_all(8)
+	track.set_corner_radius_all(int(0.5 * ppm))
+	draw_style_box(track, Rect2(0.18 * ppm, 0.12 * ppm, w - 0.36 * ppm, h - 0.24 * ppm))
 	for k in range(1, 8):
 		draw_line(Vector2(0, h * k / 8.0), Vector2(w, h * k / 8.0), Color(0, 0, 0, 0.03), 2.0)
-	draw_rect(Rect2(0, 0, w, h), FLOOR_DARK, false, 10.0)
 
 	var finish_y: float = mode.get("finish_y", 1.5) * ppm
 	var start_y: float = mode.get("start_y", 14.5) * ppm
 	var sq := 0.36 * ppm
-	var cols := int(ceil(w / sq))
+	var x0 := 0.18 * ppm + 4.0
+	var cols := int(floor((w - x0 * 2) / sq))
+	sq = (w - x0 * 2) / cols
 	for row in range(2):
 		for col in range(cols):
 			var dark := (row + col) % 2 == 0
-			draw_rect(Rect2(col * sq, finish_y - sq + row * sq * 0.5 - sq * 0.25, sq, sq * 0.5), INK if dark else Color.WHITE)
+			draw_rect(Rect2(x0 + col * sq, finish_y - sq + row * sq * 0.5 - sq * 0.25, sq, sq * 0.5), INK if dark else Color.WHITE)
 	var dash := 0.4 * ppm
 	var x := 0.0
 	while x < w:
@@ -178,23 +192,23 @@ func _draw_obstacles() -> void:
 			"bumper":
 				var r: float = o.get("radius", 0.4) * ppm
 				draw_circle(p + Vector2(0, r * 0.25), r, Color(0, 0, 0, 0.15))
-				draw_circle(p, r, Color("#ff6b9a"))
-				draw_circle(p, r * 0.55, Color("#ffd1e0"))
+				draw_circle(p, r, Color("#FF7AC6"))
+				draw_circle(p, r * 0.5, Color.WHITE)
 				draw_arc(p, r, 0, TAU, 40, INK, 4.0, true)
 			"spinner":
 				var hw: float = o.get("w", 2.0) * ppm * 0.5
 				var hh: float = o.get("h", 0.25) * ppm * 0.5
 				draw_set_transform(p, ang)
-				draw_rect(Rect2(-hw, -hh, hw * 2, hh * 2), Color("#4a4766"))
+				draw_rect(Rect2(-hw, -hh, hw * 2, hh * 2), Color("#3FA9F5"))
 				draw_rect(Rect2(-hw, -hh, hw * 2, hh * 2), INK, false, 4.0)
 				draw_set_transform(Vector2.ZERO)
-				draw_circle(p, hh * 1.6, Color("#f5b70a"))
+				draw_circle(p, hh * 1.6, Color("#FF4B3E"))
 				draw_arc(p, hh * 1.6, 0, TAU, 24, INK, 4.0, true)
 			_:
 				var ww: float = o.get("w", 1.0) * ppm * 0.5
 				var wh: float = o.get("h", 0.2) * ppm * 0.5
 				draw_set_transform(p, ang)
-				draw_rect(Rect2(-ww, -wh, ww * 2, wh * 2), Color("#8a7a5c"))
+				draw_rect(Rect2(-ww, -wh, ww * 2, wh * 2), INK)
 				draw_set_transform(Vector2.ZERO)
 
 
@@ -240,37 +254,6 @@ func _draw_competitor(i: int, def: Dictionary) -> void:
 		fade = 1.0 - t
 		r *= scale_k
 
-	# shadow
-	draw_set_transform(p + Vector2(0, r * 0.6), 0.0, Vector2(1.0, 0.42))
-	draw_circle(Vector2.ZERO, r * 0.95, Color(0, 0, 0, 0.18 * fade))
-	draw_set_transform(Vector2.ZERO)
-
-	var body := col
-	if status == SimC.Status.ELIMINATED:
-		body = col.lerp(Color("#9a98a8"), 0.45)
-	body.a = fade
-	var outline := col.darkened(0.45)
-	outline.a = fade
-	match def.get("shape", "circle"):
-		"box":
-			draw_set_transform(p, ang)
-			var s := r * 0.9
-			draw_rect(Rect2(-s, -s, s * 2, s * 2), body)
-			draw_rect(Rect2(-s, -s, s * 2, s * 2), outline, false, 5.0)
-			draw_set_transform(Vector2.ZERO)
-		"triangle":
-			var pts := PackedVector2Array()
-			for a in [-PI / 2, PI / 6, 5 * PI / 6]:
-				pts.append(p + Vector2(cos(a + ang), sin(a + ang)) * r * 1.08)
-			draw_colored_polygon(pts, body)
-			pts.append(pts[0])
-			draw_polyline(pts, outline, 5.0, true)
-		_:
-			draw_circle(p, r, body)
-			draw_arc(p, r, 0, TAU, 48, outline, 5.0, true)
-	# highlight
-	draw_circle(p + Vector2(-r * 0.38, -r * 0.42), r * 0.16, Color(1, 1, 1, 0.35 * fade))
-
 	var expr := "neutral"
 	var aggression: float = def.get("personality", {}).get("aggression", 0.5)
 	if status == SimC.Status.FINISHED or place == 1:
@@ -281,9 +264,15 @@ func _draw_competitor(i: int, def: Dictionary) -> void:
 		expr = "scared"
 	elif aggression > 0.6 and vel.length() > 2.0:
 		expr = "angry"
-	if fade > 0.3:
-		_draw_face(p + Vector2(0, r * 0.08), r, expr, vel)
-
+	# Rebuliço look: the same art as the app's avatars (shape, Berinjela outline, six faces),
+	# kept upright so the face always reads.
+	var look: String = def.get("look", {"box": "quadrado", "triangle": "triangulo"}.get(def.get("shape", "circle"), "circulo"))
+	var hexc := "#" + col.to_html(false)
+	if status == SimC.Status.ELIMINATED:
+		hexc = "#" + col.lerp(Color("#9a98a8"), 0.45).to_html(false)
+	var side := r / 0.34
+	var tex := Avatar.texture_for(look, hexc, EXPR_FACE[expr], ceilf(side / RB.S / 4.0) * 4.0)
+	draw_texture_rect(tex, Rect2(p - Vector2(side, side) * 0.5 + Vector2(0, side * 0.02), Vector2(side, side)), false, Color(1, 1, 1, fade))
 	if frozen:
 		var s := r * 1.3
 		draw_rect(Rect2(p.x - s, p.y - s, s * 2, s * 2), Color(0.75, 0.92, 1.0, 0.55))
@@ -397,5 +386,5 @@ func _draw_texts() -> void:
 		col.a = 1.0 - maxf(0.0, k - 0.6) / 0.4
 		var size := int(t["size"] * (1.0 + 0.25 * (1.0 - minf(t["age"] / 0.15, 1.0))))
 		var outline := Color(INK, col.a)
-		draw_string_outline(_font, p - Vector2(300, 0), t["text"], HORIZONTAL_ALIGNMENT_CENTER, 600, size, 12, outline)
-		draw_string(_font, p - Vector2(300, 0), t["text"], HORIZONTAL_ALIGNMENT_CENTER, 600, size, col)
+		draw_string_outline(_display, p - Vector2(300, 0), t["text"], HORIZONTAL_ALIGNMENT_CENTER, 600, size, 12, outline)
+		draw_string(_display, p - Vector2(300, 0), t["text"], HORIZONTAL_ALIGNMENT_CENTER, 600, size, col)

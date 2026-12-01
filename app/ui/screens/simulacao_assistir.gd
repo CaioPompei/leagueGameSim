@@ -29,6 +29,7 @@ func build() -> void:
 	match_node = MatchScript.new()
 	match_node.cfg = _cfg
 	match_node.embedded = true
+	match_node.top_inset = RB.px(_safe_top() + 50)
 	match_node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	match_node.finished.connect(_on_finished)
 	add_child(match_node)
