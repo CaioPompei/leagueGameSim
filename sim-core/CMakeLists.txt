@@ -30,6 +30,7 @@ add_library(arena_core STATIC
 	src/simulation.cpp
 	src/systems.cpp
 	src/modes.cpp
+	src/brain.cpp
 	src/json.cpp
 	src/schema.cpp
 	src/content.cpp)
@@ -51,3 +52,6 @@ target_link_libraries(arena_cli PRIVATE arena_core)
 
 enable_testing()
 add_test(NAME arena_tests COMMAND arena_tests)
+
+add_executable(arena_stats tools/arena_stats.cpp)
+target_link_libraries(arena_stats PRIVATE arena_core)
