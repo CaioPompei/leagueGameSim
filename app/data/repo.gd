@@ -98,8 +98,8 @@ func save_competitor(c: Dictionary) -> String:
 	var cc := c.duplicate(true)
 	if str(cc.get("id", "")) == "":
 		cc["id"] = "c-%d-%d" % [Time.get_unix_time_from_system(), randi() % 10000]
-	cc.erase("favorite")
-	cc.erase("builtin")
+	for k in ["favorite", "builtin", "_adv_open", "photo_source"]:
+		cc.erase(k)
 	_user_competitors[cc["id"]] = cc
 	save()
 	changed.emit("competitors")
@@ -399,6 +399,8 @@ func to_sim_competitor(c: Dictionary, arena_bounce := 0.3, chaos_boost := false)
 		"size": lerpf(0.36, 0.56, at.get("size", 0.5)),
 		"speed": lerpf(2.2, 4.0, at.get("speed", 0.5)),
 		"density": lerpf(0.6, 1.8, at.get("weight", 0.5)),
+		"friction": lerpf(0.1, 0.9, at.get("friction", 0.5)),
+		"accel": lerpf(0.6, 1.6, at.get("accel", 0.5)),
 		"bounce": maxf(bounce, arena_bounce) if arena_bounce > 0.5 else bounce,
 		"personality": {
 			"aggression": pe.get("aggression", 0.5),

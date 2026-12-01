@@ -111,9 +111,9 @@ static func theme() -> Theme:
 	t.set_font_size("font_size", "Primary", pxi(18))
 
 	t.set_type_variation("Chip", "Button")
-	_button_styles(t, "Chip", BRANCO, INK, 999.0, 2.0, 0.0, 14.0, 8.0)
-	t.set_stylebox("pressed", "Chip", with_margins(box(GEMA_CLARA, 999.0, 2.0, 0.0), 14, 8))
-	t.set_stylebox("hover_pressed", "Chip", with_margins(box(GEMA_CLARA, 999.0, 2.0, 0.0), 14, 8))
+	_button_styles(t, "Chip", BRANCO, INK, 999.0, 2.0, 0.0, 11.0, 8.0)
+	t.set_stylebox("pressed", "Chip", with_margins(box(GEMA_CLARA, 999.0, 2.0, 0.0), 11, 8))
+	t.set_stylebox("hover_pressed", "Chip", with_margins(box(GEMA_CLARA, 999.0, 2.0, 0.0), 11, 8))
 	t.set_font_size("font_size", "Chip", pxi(14))
 
 	t.set_type_variation("TextLink", "Button")
