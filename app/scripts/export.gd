@@ -9,6 +9,11 @@ extends Control
 ##      frame goes to the encoder (GPU texture on Android, Image copy elsewhere).
 ## Godot's render loop is switched off meanwhile and the window is only presented a few times a
 ## second for the progress bar, so the export is not tied to the screen's refresh rate.
+##
+## Sound: before the first frame, MatchAudio mixes the whole soundtrack offline from the match's
+## event log (music stems + effects, -14 LUFS), 800 samples per frame at 48 kHz, so an event on
+## tick t sounds on the first sample of frame t. The PCM goes to the encoder (AAC track muxed by
+## MediaCodec on Android; ffmpeg's AAC encoder on desktop).
 
 const W := 1080
 const H := 1920
@@ -19,6 +24,9 @@ const BENCH_SECONDS := 60.0
 const MAX_SECONDS := 300.0
 const UI_REFRESH_MSEC := 250
 const LOG_PATH := "user://exports/benchmarks.jsonl"
+const AUDIO_RATE := 48000
+const AUDIO_CHANNELS := 2
+const AUDIO_BITRATE := 192_000
 
 ## Emitted with the report when the file is done (or failed / was cancelled), for app screens
 ## that host the exporter and draw their own progress.
@@ -38,6 +46,10 @@ var ffmpeg_pipe: FileAccess
 var ffmpeg_pid := -1
 var file_name := ""
 var out_path := ""
+var events: Array = []          # the match's full event log, from the headless count run
+var audio_pcm := PackedByteArray()
+var audio_info := {}
+var audio_path := ""            # raw PCM handed to ffmpeg on desktop
 
 var total_frames := 0
 var match_frames := 0
@@ -84,8 +96,11 @@ func _start() -> void:
 	DirAccess.make_dir_recursive_absolute("user://exports")
 	out_path = ProjectSettings.globalize_path("user://exports".path_join(file_name))
 
+	_render_audio()
 	encoder = Game.new_encoder()
 	if encoder != null and encoder.is_supported():
+		if not audio_pcm.is_empty() and encoder.has_method("set_audio"):
+			encoder.set_audio(audio_pcm, AUDIO_RATE, AUDIO_CHANNELS, AUDIO_BITRATE)
 		if not encoder.begin(out_path, W, H, FPS, BITRATE, input_mode):
 			_fail(tr("Could not start the video encoder: %s") % encoder.get_last_error())
 			return
@@ -129,10 +144,30 @@ func _count_frames() -> void:
 	while not sim.is_done() and sim.get_tick() < limit:
 		sim.step(600)
 	match_frames = sim.get_tick() + 1  # frame 0 is the initial state
+	events = sim.get_events_since(0)
 	if benchmark:
 		total_frames = int(BENCH_SECONDS * FPS)
 	else:
 		total_frames = mini(match_frames + int(TAIL_SECONDS * FPS), limit)
+
+
+## Mixes the soundtrack for exactly total_frames frames. Without the extension's MatchAudio or the
+## clips the video is still exported, silent.
+func _render_audio() -> void:
+	audio_pcm = PackedByteArray()
+	audio_info = {"ok": false}
+	if not ClassDB.class_exists("MatchAudio"):
+		audio_info["error"] = "MatchAudio missing"
+		return
+	var t0 := Time.get_ticks_usec()
+	var mixer: RefCounted = ClassDB.instantiate("MatchAudio")
+	if not mixer.load_bank("res://audio/bank.json"):
+		audio_info["error"] = mixer.get_last_error()
+		return
+	audio_pcm = mixer.render(cfg, events, total_frames)
+	audio_info = mixer.get_last_stats()
+	audio_info["ok"] = audio_pcm.size() == total_frames * (AUDIO_RATE / FPS) * AUDIO_CHANNELS * 2
+	audio_info["mix_ms"] = snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.1)
 
 
 func _enter_fast_loop() -> void:
@@ -231,6 +266,8 @@ func _finish(error: String) -> void:
 			waited += 1
 		if error == "" and not FileAccess.file_exists(out_path):
 			error = tr("ffmpeg did not write the file")
+		if audio_path != "":
+			DirAccess.remove_absolute(audio_path)
 	var finish_us := Time.get_ticks_usec() - t_fin
 	var wall_us := render_us + finish_us
 
@@ -267,6 +304,7 @@ func _finish(error: String) -> void:
 		"file_bytes": size,
 		"file": out_path,
 		"encoder": info,
+		"audio": audio_info,
 		"device": {
 			"os": OS.get_name(), "os_version": OS.get_version(), "model": OS.get_model_name(),
 			"cpu": OS.get_processor_name(), "cores": OS.get_processor_count(),
@@ -315,7 +353,19 @@ func _start_ffmpeg() -> bool:
 		return false
 	var args := PackedStringArray([
 		"-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "%dx%d" % [W, H],
-		"-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-b:v", str(BITRATE),
+		"-r", str(FPS), "-i", "-"])
+	audio_path = ""
+	if not audio_pcm.is_empty():
+		audio_path = out_path.get_basename() + ".pcm"
+		var f := FileAccess.open(audio_path, FileAccess.WRITE)
+		if f:
+			f.store_buffer(audio_pcm)
+			f.close()
+			args.append_array(["-f", "s16le", "-ar", str(AUDIO_RATE), "-ac", str(AUDIO_CHANNELS), "-i", audio_path,
+					"-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", str(AUDIO_BITRATE)])
+		else:
+			audio_path = ""
+	args.append_array(["-c:v", "libx264", "-preset", "veryfast", "-b:v", str(BITRATE),
 		"-pix_fmt", "yuv420p", "-movflags", "+faststart", out_path])
 	var p := OS.execute_with_pipe(exe, args)
 	if p.is_empty():
@@ -394,6 +444,7 @@ func _show_report(r: Dictionary) -> void:
 		tr("per frame: %.1f ms  (logic %.1f · render %.1f · encode %.1f)") % [
 			r["ms_per_frame"], r["update_ms"], r["render_ms"], r["encode_ms"]],
 		tr("encoder: %s %s  ·  %.1f MB") % [r["backend"], enc.get("codec", ""), r["file_bytes"] / 1048576.0],
+		_audio_line(r),
 		"%s  ·  %s" % [r["device"]["model"], r["device"]["gpu"]],
 	]
 	stats_label.text = "\n".join(lines)
@@ -406,6 +457,16 @@ func _show_report(r: Dictionary) -> void:
 	buttons.add_child(_button(tr("Again"), func(): _restart(input_mode)))
 	if backend == Backend.NATIVE_SURFACE:
 		buttons.add_child(_button(tr("Try CPU path"), func(): _restart(2)))
+
+
+func _audio_line(r: Dictionary) -> String:
+	var a: Dictionary = r.get("audio", {})
+	var enc: Dictionary = r["encoder"]
+	if not a.get("ok", false):
+		return tr("audio: none (%s)") % a.get("error", "?")
+	if String(enc.get("audio_error", "")) != "":
+		return tr("audio: mixed but not encoded (%s)") % enc["audio_error"]
+	return tr("audio: AAC %d kbps  ·  %.1f LUFS  ·  mixed in %d ms") % [AUDIO_BITRATE / 1000, a.get("lufs", 0.0), int(a.get("mix_ms", 0))]
 
 
 func _restart(mode: int) -> void:
