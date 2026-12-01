@@ -42,6 +42,12 @@
    "sfx/green_1.wav",
    "sfx/green_2.wav"
   ],
+  "hit_charge": [
+   "sfx/hit_charge_1.wav",
+   "sfx/hit_charge_2.wav",
+   "sfx/hit_charge_3.wav",
+   "sfx/hit_charge_4.wav"
+  ],
   "hit_heavy": [
    "sfx/hit_heavy_1.wav",
    "sfx/hit_heavy_2.wav",
@@ -97,6 +103,11 @@
    "sfx/wall_2.wav",
    "sfx/wall_3.wav",
    "sfx/wall_4.wav"
+  ],
+  "whoosh": [
+   "sfx/whoosh_1.wav",
+   "sfx/whoosh_2.wav",
+   "sfx/whoosh_3.wav"
   ]
  },
  "sample_rate": 48000

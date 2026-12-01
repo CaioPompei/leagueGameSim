@@ -446,6 +446,31 @@ def sfx_hit_heavy(v: int) -> np.ndarray:
     return fade_edges(normalize(peak(x, 1500, 1.5, 3), -1))
 
 
+def sfx_hit_charge(v: int) -> np.ndarray:
+    """A dash that lands: low 'whomp' + spring bonk + a cartoon crack, 320-400 ms."""
+    L = secs(0.32 + 0.025 * v)
+    t = t_axis(L)
+    whomp = sine(70 * (1 + 2.5 * np.exp(-t / 0.02))) * env_exp(L, 0.09)
+    bonk = sfx_hit_heavy(v)
+    crack_len = secs(0.05)
+    crack = bandpass(noise(crack_len), 1500, 7000) * env_exp(crack_len, 0.008)
+    x = soft_clip(1.1 * whomp, 1.6) * 0.8
+    mix_at(x, normalize(bonk, -2) * 0.75, 0)
+    mix_at(x, normalize(crack, -3) * 0.6, 0)
+    return fade_edges(normalize(peak(x, 1800, 1.3, 2), -1))
+
+
+def sfx_whoosh(v: int) -> np.ndarray:
+    """Dash launch: band-passed air rushing up then away, 260 ms."""
+    L = secs(0.26)
+    t = t_axis(L)
+    peak_t = 0.09 + 0.02 * v
+    fc = 500 + 2600 * np.exp(-((t - peak_t) / 0.07) ** 2) * [1.0, 1.2, 0.85][v]
+    x = sweep_filter(noise(L), fc, "band", width=1.0)
+    x *= np.exp(-((t - peak_t) / 0.08) ** 2)
+    return fade_edges(normalize(x, -1))
+
+
 def sfx_wall(v: int) -> np.ndarray:
     """Rubber drum plunk, 120 ms; pitch by variant."""
     L = secs(0.12)
@@ -647,6 +672,11 @@ def main() -> int:
     save("countdown", "countdown", sfx_countdown(False))
     save("go", "go", sfx_countdown(True))
     save("ui_error", "ui_error", sfx_ui("error", 0))
+    # Added for the engine v2 dashes. Kept last so the random stream of the earlier files is unchanged.
+    for v in range(4):
+        save("hit_charge", f"hit_charge_{v + 1}", sfx_hit_charge(v))
+    for v in range(3):
+        save("whoosh", f"whoosh_{v + 1}", sfx_whoosh(v))
 
     bank = {
         "sample_rate": SR,

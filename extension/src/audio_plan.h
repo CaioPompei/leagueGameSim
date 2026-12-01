@@ -11,6 +11,7 @@
 #include "arena/types.h"
 
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <vector>
 
@@ -112,6 +113,7 @@ private:
 	void cue(uint32_t tick, const char* group, float gain_db, float pitch_var, uint32_t salt, int who = -1);
 	void voice(uint32_t tick, int who, const char* kind, Mood mood);
 	void layer(int64_t sample, int layer, float gain, int64_t fade);
+	bool impact_allowed(uint32_t tick, size_t budget);
 	void start_music(uint32_t tick);
 	void set_tension(int64_t sample);
 	void set_climax(int64_t sample);
@@ -134,6 +136,9 @@ private:
 	uint32_t last_bump_ = 0;
 	uint32_t last_duck_ = 0;
 	bool any_light_ = false, any_heavy_ = false, any_bump_ = false, any_duck_ = false;
+	uint32_t last_dash_ = 0;
+	bool any_dash_ = false;
+	std::deque<uint32_t> recent_impacts_;
 };
 
 // Plans a whole match from its complete event log, up to `end_tick`.

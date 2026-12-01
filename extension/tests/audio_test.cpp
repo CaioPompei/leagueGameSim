@@ -7,6 +7,7 @@
 #include "arena/presets.h"
 #include "arena/simulation.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -196,6 +197,25 @@ static void test_matches(const Bank& bank, const char* out_dir) {
 		}
 		CHECK(same, "%s: live plan differs from offline plan", mc.name);
 
+		// Impact sounds (collisions, bumps, landed dashes) stay within the per-second budget.
+		std::vector<uint32_t> impacts;
+		size_t charged = 0, whooshes = 0;
+		for (const Cue& c : offline.cues) {
+			if (c.group == "hit_light" || c.group == "hit_heavy" || c.group == "hit_charge" || c.group == "wall" ||
+					c.group == "bumper")
+				impacts.push_back(c.tick);
+			charged += c.group == "hit_charge";
+			whooshes += c.group == "whoosh";
+		}
+		size_t worst = 0;
+		for (size_t i = 0, j = 0; i < impacts.size(); ++i) {
+			while (impacts[i] - impacts[j] >= 60) ++j;
+			worst = std::max(worst, i - j + 1);
+		}
+		CHECK(worst <= 8, "%s: %zu impact sounds in one second", mc.name, worst);
+		std::printf("%-14s impacts %zu (max %zu/s), landed dashes %zu, whooshes %zu\n", mc.name, impacts.size(), worst,
+				charged, whooshes);
+
 		MixStats stats;
 		MixSettings st;
 		std::vector<int16_t> pcm = render(bank, offline, static_cast<int64_t>(frames) * kSamplesPerTick, st, &stats);
@@ -222,7 +242,7 @@ int main(int argc, char** argv) {
 	CHECK(load_bank(bank), "clip bank in %s", ARENA_AUDIO_DIR);
 	for (const char* g : { "music_pre", "music_base", "music_tension", "music_climax", "jingle_victory", "hit_light",
 				 "hit_heavy", "wall", "bumper", "poof", "fall", "elim", "freeze", "countdown", "go", "red", "green",
-				 "finish_2", "finish_3" }) {
+				 "finish_2", "finish_3", "hit_charge", "whoosh" }) {
 		CHECK(bank.variants(g) > 0, "group %s missing", g);
 	}
 	test_matches(bank, argc > 1 ? argv[1] : nullptr);

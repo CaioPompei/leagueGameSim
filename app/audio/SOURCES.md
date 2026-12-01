@@ -43,6 +43,8 @@ seam and the stems stay locked together. Chords: F - Dm - Bb - C, twice per 8-ba
 | --- | --- | --- | --- |
 | `hit_light` | 6 | short rubber boing + wood tick, 90–140 ms | collision 0.8–3.5 m/s (pitch ±8 %, volume by speed) |
 | `hit_heavy` | 4 | pan "bonk" on a spring, 220–320 ms | collision ≥ 3.5 m/s; also spinner hits |
+| `hit_charge` | 4 | low "whomp" + spring bonk + cartoon crack, 320–400 ms | a dash that lands (collision with `extra` ≠ 0) |
+| `whoosh` | 3 | band-passed air rushing past, 260 ms | dash launch |
 | `wall` | 4 | rubber drum plunk, 120 ms | bounce off a wall |
 | `bumper` | 3 | spring BOING, 300 ms | bounce off a bumper |
 | `poof` | 3 | descending filtered-noise puff + bubble pop, 380 ms | a competitor vanishes |
@@ -57,6 +59,9 @@ seam and the stems stay locked together. Chords: F - Dm - Bb - C, twice per 8-ba
 | `ui_tap` | 3 | plastic tick, 30 ms | interface: tap |
 | `ui_confirm` | 2 | two rising marimba-like notes, 160 ms | interface: confirm |
 | `ui_error` | 1 | two falling square notes, 220 ms | interface: error |
+
+Impact sounds share a budget: at most 5 collision or bump sounds in any second (7 when a dash
+lands), light touches only while fewer than 3 played, so crowded arenas stay readable.
 
 ## Mix of the exported video
 

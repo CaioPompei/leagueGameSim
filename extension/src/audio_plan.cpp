@@ -16,8 +16,13 @@ namespace {
 constexpr float kLightMin = 0.8f;   // m/s: softer touches make no sound
 constexpr float kHeavyMin = 3.5f;   // same threshold as the on-screen POW! words
 constexpr float kBumpMin = 1.0f;
-constexpr uint32_t kLightGap = 3;   // ticks between two light hits (avoids machine-gun rattles)
-constexpr uint32_t kHeavyGap = 6;
+constexpr uint32_t kLightGap = 8;   // ticks between two light hits (avoids machine-gun rattles)
+constexpr uint32_t kHeavyGap = 8;
+constexpr uint32_t kDashGap = 10;
+// Impact budget per second (collisions + bumps), so a crowded arena never turns into noise:
+// at most kImpactBudget in any 60-tick window, light hits only while under kLightBudget.
+constexpr size_t kImpactBudget = 5;
+constexpr size_t kLightBudget = 3;
 constexpr uint32_t kBumpGap = 4;
 constexpr uint32_t kFallTicks = 42; // arena_view's fall animation (0.7 s), the POOF lands after it
 constexpr int64_t kFadeShort = kSampleRate * 60 / 1000;  // 60 ms
@@ -87,6 +92,14 @@ void Planner::voice(uint32_t tick, int who, const char* kind, Mood mood) {
 	const float mood_rate = mood == Mood::Angry ? 0.88f : mood == Mood::Scared ? 1.15f : mood == Mood::Happy ? 1.05f : 1.0f;
 	c.rate *= v.pitch * mood_rate;
 	c.voice = true;
+}
+
+bool Planner::impact_allowed(uint32_t tick, size_t budget) {
+	while (!recent_impacts_.empty() && tick - recent_impacts_.front() >= static_cast<uint32_t>(arena::kTicksPerSecond))
+		recent_impacts_.pop_front();
+	if (recent_impacts_.size() >= budget) return false;
+	recent_impacts_.push_back(tick);
+	return true;
 }
 
 void Planner::layer(int64_t sample, int l, float gain, int64_t fade) {
@@ -179,23 +192,42 @@ void Planner::feed(const Event& e) {
 	}
 	case EventType::Collision: {
 		const float v = e.value;
-		if (v >= kHeavyMin) {
-			if (any_heavy_ && t - last_heavy_ < kHeavyGap) break;
+		const bool charged = e.extra != 0; // somebody dashed into it
+		const int victim = e.extra == 1 ? e.b : e.extra == 2 ? a : -1;
+		if (charged && v >= kLightMin) {
+			// A dash that lands: always heard (unless two land on the same few ticks).
+			if (any_heavy_ && t - last_heavy_ < 4) break;
+			if (!impact_allowed(t, kImpactBudget + 2)) break;
 			any_heavy_ = true;
 			last_heavy_ = t;
-			cue(t, "hit_heavy", -4.0f + 4.0f * clamp01((v - kHeavyMin) / 4.0f), 0.06f, 200, a);
-			voice(t, a, "hurt", Mood::Scared);
+			cue(t, "hit_charge", -2.0f + 3.0f * clamp01((v - kHeavyMin) / 5.0f), 0.05f, 202, a);
+			voice(t, victim >= 0 ? victim : a, "hurt", Mood::Scared);
+		} else if (v >= kHeavyMin) {
+			if ((any_heavy_ && t - last_heavy_ < kHeavyGap) || !impact_allowed(t, kImpactBudget)) break;
+			any_heavy_ = true;
+			last_heavy_ = t;
+			cue(t, "hit_heavy", -5.0f + 4.0f * clamp01((v - kHeavyMin) / 4.0f), 0.06f, 200, a);
 		} else if (v >= kLightMin) {
-			if ((any_light_ && t - last_light_ < kLightGap) || (any_heavy_ && t - last_heavy_ < kLightGap)) break;
+			if ((any_light_ && t - last_light_ < kLightGap) || (any_heavy_ && t - last_heavy_ < kLightGap) ||
+					!impact_allowed(t, kLightBudget))
+				break;
 			any_light_ = true;
 			last_light_ = t;
-			cue(t, "hit_light", -12.0f + 7.0f * clamp01((v - kLightMin) / (kHeavyMin - kLightMin)), 0.08f, 201, a);
+			cue(t, "hit_light", -13.0f + 7.0f * clamp01((v - kLightMin) / (kHeavyMin - kLightMin)), 0.08f, 201, a);
 		}
+		break;
+	}
+	case EventType::Dash: {
+		if (any_dash_ && t - last_dash_ < kDashGap) break;
+		any_dash_ = true;
+		last_dash_ = t;
+		cue(t, "whoosh", -9.0f + 4.0f * clamp01((e.value - 3.0f) / 5.0f), 0.08f, 220, a);
+		voice(t, a, "taunt", Mood::Angry);
 		break;
 	}
 	case EventType::Bump: {
 		const float v = e.value;
-		if (v < kBumpMin || (any_bump_ && t - last_bump_ < kBumpGap)) break;
+		if (v < kBumpMin || (any_bump_ && t - last_bump_ < kBumpGap) || !impact_allowed(t, kImpactBudget)) break;
 		any_bump_ = true;
 		last_bump_ = t;
 		ObstacleKind kind = ObstacleKind::Wall;
