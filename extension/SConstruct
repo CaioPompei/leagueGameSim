@@ -23,9 +23,12 @@ if env.get("is_msvc", False):
 else:
     env.Append(CCFLAGS=["-ffp-contract=off", "-fno-fast-math"])
 
-# godot-cpp links libstdc++ statically. Keep its symbols private: with a window open, Mesa loads the
-# system libstdc++ and its locale symbols would mix with ours, crashing the first JSON number parse.
-if env["platform"] == "linux":
+# The C++ runtime is linked statically (libstdc++ on Linux, libc++_static on Android). Keep its
+# symbols private: on Linux, with a window open, Mesa loads the system libstdc++ and its locale
+# symbols mixed with ours, crashing the first JSON number parse. The core no longer touches
+# std::locale (json.cpp, pattern.cpp), so this is defence in depth. macOS (two-level namespace) and
+# Windows (DLL imports) never resolve one library's symbols against another's, so they need nothing.
+if env["platform"] in ("linux", "android"):
     env.Append(LINKFLAGS=["-Wl,--exclude-libs,ALL"])
 
 env.Append(CPPPATH=["src/", "../sim-core/include/", "../third_party/box2d/include/"])

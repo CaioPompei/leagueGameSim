@@ -1,13 +1,14 @@
 #include "arena/schema.h"
 
+#include "pattern.h"
+
 #include <cmath>
-#include <regex>
 #include <set>
 
 namespace arena::schema {
 
 struct Registry::Cache {
-	std::map<std::string, std::regex> patterns;
+	std::map<std::string, Pattern> patterns;
 };
 
 namespace {
@@ -73,6 +74,14 @@ bool lint(const json::Value& s, const std::string& path, std::string& error) {
 	for (const auto& m : s.members()) {
 		if (!kKeywords.count(m.first)) {
 			error = path + ": unsupported keyword \"" + m.first + "\"";
+			return false;
+		}
+	}
+	if (const json::Value* p = s.find("pattern")) {
+		Pattern compiled;
+		std::string why;
+		if (!p->isString() || !compiled.compile(p->asString(), &why)) {
+			error = path + "/pattern: " + (why.empty() ? "must be a string" : why);
 			return false;
 		}
 	}
@@ -232,9 +241,12 @@ void Registry::check(const json::Value& s, const std::string& base, const json::
 			fail("must have at most " + std::to_string(k->asInt()) + " characters");
 		if (const json::Value* k = s.find("pattern")) {
 			auto it = cache_->patterns.find(k->asString());
-			if (it == cache_->patterns.end())
-				it = cache_->patterns.emplace(k->asString(), std::regex(k->asString(), std::regex::ECMAScript)).first;
-			if (!std::regex_search(v.asString(), it->second)) fail("must match " + k->asString());
+			if (it == cache_->patterns.end()) {
+				Pattern compiled;
+				compiled.compile(k->asString()); // checked when the schema was added
+				it = cache_->patterns.emplace(k->asString(), std::move(compiled)).first;
+			}
+			if (!it->second.search(v.asString())) fail("must match " + k->asString());
 		}
 	}
 

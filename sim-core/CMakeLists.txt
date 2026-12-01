@@ -33,6 +33,7 @@ add_library(arena_core STATIC
 	src/brain.cpp
 	src/json.cpp
 	src/schema.cpp
+	src/pattern.cpp
 	src/content.cpp)
 target_include_directories(arena_core PUBLIC include)
 target_link_libraries(arena_core PUBLIC box2d)

@@ -6,6 +6,10 @@
 #include "arena/presets.h"
 #include "arena/simulation.h"
 #include "check.h"
+#include "../src/pattern.h"
+
+#include <clocale>
+#include <cstdlib>
 
 #include <cstdio>
 #include <filesystem>
@@ -78,6 +82,78 @@ void testJson() {
 	CHECK(!json::parse("01", bad, &err));
 	CHECK(!json::parse("\"\\ud800\"", bad, &err));
 	CHECK(json::parse("\"\\ud83d\\ude00\"", bad, &err) && bad.asString() == "\xf0\x9f\x98\x80");
+}
+
+// Numbers are parsed and printed without iostream or std::locale (see json.cpp): results must be
+// the correctly rounded doubles strtod gives, and not depend on the C locale's decimal point.
+void testJsonNumbers() {
+	const char* samples[] = {"0", "-0", "0.45", "14.5", "-0.45", "1e-7", "2.5E+3", "0.1", "0.3",
+	                         "123456789012345678901234567890", "3.141592653589793238462643",
+	                         "1.7976931348623157e308", "4.9e-324", "9007199254740993", "1e22", "1e23",
+	                         "0.000001234", "6.02214076e23", "1.0000000000000002"};
+	for (const char* s : samples) {
+		json::Value v;
+		CHECK(json::parse(s, v));
+		CHECK(v.asNumber() == std::strtod(s, nullptr));
+		json::Value back;
+		CHECK(json::parse(json::formatNumber(v.asNumber()), back) && back.asNumber() == v.asNumber());
+	}
+	CHECK(json::formatNumber(1e-7) == "1e-07");
+	CHECK(json::formatNumber(-3) == "-3");
+
+	// A locale with ',' as the decimal point must change nothing.
+	const char* commaLocales[] = {"de_DE.UTF-8", "pt_BR.UTF-8", "fr_FR.UTF-8"};
+	for (const char* loc : commaLocales) {
+		if (!std::setlocale(LC_NUMERIC, loc)) continue;
+		json::Value v;
+		CHECK(json::parse("[0.45, 1.7976931348623157e308, 3.141592653589793238462643]", v));
+		CHECK(v[0].asNumber() == 0.45);
+		CHECK(json::formatNumber(0.45) == "0.45");
+		CHECK(json::formatNumber(v[2].asNumber()) == "3.141592653589793");
+		std::setlocale(LC_NUMERIC, "C");
+	}
+}
+
+void testPattern() {
+	using arena::schema::Pattern;
+	auto matches = [](const char* pattern, const char* subject) {
+		Pattern p;
+		std::string err;
+		if (!p.compile(pattern, &err)) {
+			std::printf("    compile failed for %s: %s\n", pattern, err.c_str());
+			return false;
+		}
+		return p.search(subject);
+	};
+	// The patterns the schemas use.
+	CHECK(matches("^[a-z0-9_]+$", "pista_maluca"));
+	CHECK(!matches("^[a-z0-9_]+$", "Pista"));
+	CHECK(!matches("^[a-z0-9_]+$", ""));
+	CHECK(matches("^[a-z0-9_]+@[0-9]+$", "ringue@1"));
+	CHECK(!matches("^[a-z0-9_]+@[0-9]+$", "ringue@"));
+	CHECK(matches("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "#ff00AA"));
+	CHECK(matches("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "#ff00AA80"));
+	CHECK(!matches("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", "#ff00AA8"));
+	// Search semantics, quantifiers, classes, groups.
+	CHECK(matches("b+", "aabbb"));
+	CHECK(!matches("^b+", "aabbb"));
+	CHECK(matches("^a(bc)*d$", "ad") && matches("^a(bc)*d$", "abcbcd") && !matches("^a(bc)*d$", "abd"));
+	CHECK(matches("^x{2,3}$", "xxx") && !matches("^x{2,3}$", "xxxx") && matches("^x{2,}$", "xxxxx"));
+	CHECK(matches("^colou?r$", "color") && matches("^colou?r$", "colour"));
+	CHECK(matches("^[^0-9]+$", "abc") && !matches("^[^0-9]+$", "a1"));
+	CHECK(matches("^\\d+\\.\\d+$", "14.5") && !matches("^\\d+\\.\\d+$", "14x5"));
+	CHECK(matches("^\\w+\\s\\w+$", "ola mundo"));
+	CHECK(matches("^(?:cat|dog)s?$", "dogs") && !matches("^(?:cat|dog)s?$", "cow"));
+	CHECK(matches("^(a|ab)c$", "abc")); // backtracks into the group
+	CHECK(matches("^[a-c-]+$", "a-b") && matches("^[]a]+$", "]a"));
+	CHECK(matches("^.*$", "") && !matches("^.$", "\n"));
+	CHECK(matches("^(a*)*$", "aaaa")); // empty iterations must not loop forever
+	// Syntax it does not support is rejected at compile time, never silently misread.
+	const char* unsupported[] = {"a*?", "a++", "\\bword", "(a)\\1", "\\D", "*a", "(ab", "ab)", "[ab", "a{2", "[z-a]", "^*"};
+	for (const char* u : unsupported) {
+		Pattern p;
+		CHECK(!p.compile(u));
+	}
 }
 
 // ------------------------------------------------------------------ schemas
@@ -374,6 +450,8 @@ std::vector<std::string> contentGoldenLines() {
 std::vector<std::pair<const char*, std::function<void()>>> contentTestList() {
 	return {
 		{"json parse and dump", testJson},
+		{"json numbers are locale-free", testJsonNumbers},
+		{"schema pattern matcher", testPattern},
 		{"embedded schemas are up to date", testEmbeddedSchemasUpToDate},
 		{"schema validator", testSchemaValidator},
 		{"built-in content loads and is consistent", testBuiltinContentLoads},
