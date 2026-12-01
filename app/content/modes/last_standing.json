@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "gameMode",
   "id": "last_standing",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Último de pé",
   "title": "ÚLTIMO DE PÉ",
@@ -15,9 +15,9 @@
   ],
   "ai": true,
   "params": {
-    "maxSeconds": 60,
+    "maxSeconds": 45,
     "minPlatformRadius": 1.3,
-    "shrinkStartSeconds": 12
+    "shrinkStartSeconds": 6
   },
   "competitorOverrides": {
     "bounce": 0.6

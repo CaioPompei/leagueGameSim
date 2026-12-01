@@ -275,7 +275,7 @@ public:
 			const float dt = vlen(toT);
 			const float lined = dot(vnorm(toT), out);       // 1 = I'm right behind them, centre side
 			const bool canRam = canCharge(w, i) && dt < 2.6f && edge < 0.75f;
-			if (canRam && lined > 0.45f && a.rng.unit() < 0.03f + 0.09f * per.aggression) {
+			if (canRam && lined > 0.45f && a.rng.unit() < 0.06f + 0.12f * per.aggression) {
 				startCharge(w, i, a.target);
 				runManoeuvre(w, i);
 				return;

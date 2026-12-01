@@ -59,7 +59,8 @@ inline MatchConfig makePreset(ModeKind kind, int competitors, uint64_t seed) {
 	case ModeKind::LastStanding: {
 		cfg.arena.walls = false;
 		cfg.arena.platform = {true, cfg.arena.width * 0.5f, cfg.arena.height * 0.5f, 4.0f};
-		cfg.mode.maxSeconds = 60.0f;
+		cfg.mode.maxSeconds = 50.0f;
+		cfg.mode.shrinkStartSeconds = 6.0f;
 		for (auto& c : cfg.competitors) c.bounce = 0.6f;
 		ObstacleDef spinner;
 		spinner.kind = ObstacleKind::Spinner;

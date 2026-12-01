@@ -39,7 +39,7 @@ bool canCharge(const World& w, int i) {
 void startCharge(World& w, int i, int target) {
 	Brain& a = w.brain(i);
 	a.action = Action::Windup;
-	a.actionTicks = 5 + static_cast<int>(a.personality.reaction * 10.0f);
+	a.actionTicks = secondsToTicks(0.45f + 0.25f * a.personality.reaction); // a visible run-up
 	a.dashTarget = target;
 	a.pushTicks = 0;
 }
@@ -74,14 +74,14 @@ bool runManoeuvre(World& w, int i) {
 		b2Vec2 me = pos(w, i), them = pos(w, a.dashTarget);
 		b2Vec2 dir = vnorm(vsub(them, me));
 		if (--a.actionTicks > 0) {
-			w.want(i, vmul(dir, -0.5f * st.speed), 1.2f); // a small step back to take a run-up
+			w.want(i, vmul(dir, -0.35f * st.speed), 1.2f); // backs off slowly, eyes on the target
 			return true;
 		}
 		// Launch, aiming a little ahead of where the target is going.
 		b2Vec2 aim = vadd(them, vmul(vel(w, a.dashTarget), 0.2f));
 		a.dashDir = vnorm(vsub(aim, me));
 		if (vlen(a.dashDir) < 0.5f) a.dashDir = dir;
-		const float dashSpeed = st.speed * (1.25f + 0.55f * per.aggression);
+		const float dashSpeed = st.speed * (1.0f + 0.35f * per.aggression);
 		const Body& b = w.body(i);
 		Intent& in = w.intent(i);
 		in.hasImpulse = true;
@@ -90,7 +90,7 @@ bool runManoeuvre(World& w, int i) {
 		w.emit(EventType::Dash, i, a.dashTarget, dashSpeed);
 		a.action = Action::Dash;
 		a.actionTicks = 24;
-		a.cooldown = 45 + static_cast<int>((1.0f - per.aggression) * 75.0f) + a.rng.rangeInt(0, 30);
+		a.cooldown = 70 + static_cast<int>((1.0f - per.aggression) * 90.0f) + a.rng.rangeInt(0, 40);
 		return true;
 	}
 
@@ -266,8 +266,8 @@ void onImpact(World& w, int ia, int ib, b2Vec2 n, float speed) {
 	const bool dashB = B.action == Action::Dash;
 	// Every real hit pops both bodies apart; a dash hits much harder.
 	const float pop = clampf((speed - 1.2f) * 0.35f, 0.0f, 2.0f);
-	const float kB = pop + (dashA ? 1.0f + 1.4f * A.personality.aggression : 0.0f);
-	const float kA = pop + (dashB ? 1.0f + 1.4f * B.personality.aggression : 0.0f);
+	const float kB = pop + (dashA ? 0.8f + 1.0f * A.personality.aggression : 0.0f);
+	const float kA = pop + (dashB ? 0.8f + 1.0f * B.personality.aggression : 0.0f);
 	const float total = ba.mass + bb.mass;
 	const float shareB = 2.0f * ba.mass / total; // heavier hitters send lighter victims further
 	const float shareA = 2.0f * bb.mass / total;

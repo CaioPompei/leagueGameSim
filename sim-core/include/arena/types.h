@@ -9,7 +9,7 @@ namespace arena {
 
 // Bump whenever simulation behaviour changes. Stored in every match so old replays can be
 // reproduced by the matching engine build.
-constexpr uint32_t kEngineVersion = 2;
+constexpr uint32_t kEngineVersion = 3;
 
 constexpr int kTicksPerSecond = 60;
 constexpr float kDt = 1.0f / static_cast<float>(kTicksPerSecond);

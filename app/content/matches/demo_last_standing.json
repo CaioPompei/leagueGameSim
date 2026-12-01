@@ -6,9 +6,9 @@
   "version": 1,
   "authorId": "builtin",
   "name": "Demo last standing",
-  "engineVersion": 2,
+  "engineVersion": 3,
   "seed": 12345,
-  "mode": "last_standing@1",
+  "mode": "last_standing@2",
   "arena": "ringue@1",
   "competitors": [
     "red@1",

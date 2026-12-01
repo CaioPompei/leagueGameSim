@@ -43,7 +43,7 @@ const MODES := {
 				{"kind": "spinner", "x": 4.5, "y": 8.0, "w": 3.4, "h": 0.3, "spin": 1.6, "bounce": 0.6},
 			],
 		},
-		"mode": {"kind": "last_standing", "platform_radius": 4.0, "min_platform_radius": 1.3, "shrink_start": 12.0, "max_seconds": 60.0},
+		"mode": {"kind": "last_standing", "platform_radius": 4.0, "min_platform_radius": 1.3, "shrink_start": 6.0, "max_seconds": 45.0},
 	},
 	"red_light": {
 		"title": "RED LIGHT, GREEN LIGHT",
