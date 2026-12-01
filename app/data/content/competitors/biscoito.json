@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../sim-core/schemas/competitor.schema.json",
+  "schemaVersion": 1,
+  "type": "competitor",
+  "id": "biscoito",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Biscoito",
+  "tags": [
+    "elenco",
+    "forma-hexagono"
+  ],
+  "look": {
+    "shape": "circle",
+    "color": "#2EC27E",
+    "face": "default"
+  },
+  "body": {
+    "size": 0.47,
+    "density": 1.32,
+    "bounce": 0.362,
+    "friction": 0.5
+  },
+  "stats": {
+    "speed": 3.1,
+    "accel": 1.1
+  },
+  "personality": {
+    "aggression": 0.3,
+    "caution": 0.6,
+    "reaction": 0.3,
+    "chaos": 0.3,
+    "greed": 0.3
+  },
+  "character": {
+    "archetype": "cauteloso"
+  }
+}

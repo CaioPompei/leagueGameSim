@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../../sim-core/schemas/arena.schema.json",
+  "schemaVersion": 1,
+  "type": "arena",
+  "id": "rua-do-semaforo",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Rua do Semáforo",
+  "description": "Rua reta com duas muretas. Boa para parar no vermelho.",
+  "size": {
+    "width": 9,
+    "height": 16
+  },
+  "view": "top",
+  "walls": true,
+  "pieces": [
+    {
+      "kind": "spawn",
+      "y": 14
+    },
+    {
+      "kind": "finish",
+      "y": 3
+    },
+    {
+      "kind": "wall",
+      "x": 2,
+      "y": 9,
+      "w": 2.2,
+      "h": 0.3
+    },
+    {
+      "kind": "wall",
+      "x": 7,
+      "y": 6.5,
+      "w": 2.2,
+      "h": 0.3
+    }
+  ],
+  "supportedModes": [
+    "race",
+    "red_light"
+  ],
+  "decor": {
+    "ground": "sand",
+    "color": "#FFD9C2"
+  }
+}

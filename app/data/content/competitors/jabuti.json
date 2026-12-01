@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../sim-core/schemas/competitor.schema.json",
+  "schemaVersion": 1,
+  "type": "competitor",
+  "id": "jabuti",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Jabuti",
+  "tags": [
+    "elenco",
+    "forma-hexagono"
+  ],
+  "look": {
+    "shape": "circle",
+    "color": "#B8E04A",
+    "face": "default"
+  },
+  "body": {
+    "size": 0.48,
+    "density": 1.68,
+    "bounce": 0.212,
+    "friction": 0.5
+  },
+  "stats": {
+    "speed": 2.74,
+    "accel": 1.1
+  },
+  "personality": {
+    "aggression": 0.2,
+    "caution": 0.8,
+    "reaction": 0.5,
+    "chaos": 0.15,
+    "greed": 0.2
+  },
+  "character": {
+    "archetype": "tanque"
+  }
+}

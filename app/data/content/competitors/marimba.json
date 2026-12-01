@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../sim-core/schemas/competitor.schema.json",
+  "schemaVersion": 1,
+  "type": "competitor",
+  "id": "marimba",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Marimba",
+  "tags": [
+    "elenco",
+    "forma-circulo"
+  ],
+  "look": {
+    "shape": "circle",
+    "color": "#FF8A1F",
+    "face": "default"
+  },
+  "body": {
+    "size": 0.45,
+    "density": 0.96,
+    "bounce": 0.513,
+    "friction": 0.5
+  },
+  "stats": {
+    "speed": 3.55,
+    "accel": 1.1
+  },
+  "personality": {
+    "aggression": 0.75,
+    "caution": 0.2,
+    "reaction": 0.55,
+    "chaos": 0.55,
+    "greed": 0.6
+  },
+  "character": {
+    "archetype": "brigao"
+  }
+}

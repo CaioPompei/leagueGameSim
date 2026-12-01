@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../sim-core/schemas/arena.schema.json",
+  "schemaVersion": 1,
+  "type": "arena",
+  "id": "ilha-do-piao",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Ilha do Pião",
+  "description": "Plataforma com um pião no meio que joga todo mundo para fora.",
+  "size": {
+    "width": 9,
+    "height": 16
+  },
+  "view": "top",
+  "walls": false,
+  "pieces": [
+    {
+      "kind": "platform",
+      "x": 4.5,
+      "y": 8,
+      "radius": 4
+    },
+    {
+      "kind": "bumper",
+      "x": 4.5,
+      "y": 8,
+      "radius": 0.6,
+      "bounce": 0.9
+    }
+  ],
+  "supportedModes": [
+    "last_standing"
+  ],
+  "decor": {
+    "ground": "sand",
+    "color": "#241133"
+  }
+}

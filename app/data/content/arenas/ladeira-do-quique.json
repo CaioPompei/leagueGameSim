@@ -1,0 +1,94 @@
+{
+  "$schema": "../../../../sim-core/schemas/arena.schema.json",
+  "schemaVersion": 1,
+  "type": "arena",
+  "id": "ladeira-do-quique",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Ladeira do Quique",
+  "description": "Dez rebatedores em xadrez entre a largada e a chegada.",
+  "size": {
+    "width": 9,
+    "height": 16
+  },
+  "view": "top",
+  "walls": true,
+  "pieces": [
+    {
+      "kind": "spawn",
+      "y": 14.5
+    },
+    {
+      "kind": "finish",
+      "y": 1.8
+    },
+    {
+      "kind": "bumper",
+      "x": 1.6,
+      "y": 12,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 4.5,
+      "y": 12,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 7.4,
+      "y": 12,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 3,
+      "y": 9.5,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 6,
+      "y": 9.5,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 1.6,
+      "y": 7,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 4.5,
+      "y": 7,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 7.4,
+      "y": 7,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 3,
+      "y": 4.5,
+      "radius": 0.5
+    },
+    {
+      "kind": "bumper",
+      "x": 6,
+      "y": 4.5,
+      "radius": 0.5
+    }
+  ],
+  "supportedModes": [
+    "race",
+    "red_light"
+  ],
+  "decor": {
+    "ground": "sand",
+    "color": "#FFE7D1"
+  }
+}

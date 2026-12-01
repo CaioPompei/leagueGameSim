@@ -7,22 +7,29 @@ extends Node
 ## bodies of these functions change and the screens don't. Keep the dictionaries below as the
 ## contract.
 ##
-## Competitor: {id, name, shape, color, attrs{speed, weight, size, bounce}, personality{aggression,
-##   caution, greed, reaction, chaos}, uses, favorite, builtin}
+## Competitor: {id, version, name, shape, color, attrs{speed, weight, size, bounce, friction, accel},
+##   personality{aggression, caution, greed, reaction, chaos}, uses, favorite, builtin, photo?}
 ##   every attr/trait is 0..1; for "reaction" 1 means fast.
 ## Mode: {id, name, kind, tagline, duration, icon, needs[], params[]}
-## Arena: {id, name, floor, features[], arena{...sim ArenaDef...}, lines{start_y, finish_y}, builtin}
+## Arena: {id, version, name, floor, features[], modes[], arena{width, height, view, walls, obstacles[]},
+##   lines{start_y, finish_y}, platform{x, y, radius}?, builtin}
 ## Video: {id, title, subtitle, season, episode, mode_id, arena_id, roster[], seed, params{},
 ##   seconds, status ("exported" | "draft"), path, created}
 
 signal changed(kind: String)
 
 const DIR := "user://rebulico/"
+const PLAYER := "player"
 
-var _user_competitors: Dictionary = {}
-var _user_arenas: Dictionary = {}
-var _hidden_builtin: Array = []
+## Every competitor and arena, shipped or made by the player, every version of it.
+var lib: ContentLibrary
+## Documents the player made (all versions), kept so the library can be rebuilt on the next start.
+var _docs: Array = []
+var _shipped: Dictionary = {}       # "competitor:id" / "arena:id" -> true
+var _hidden: Array = []             # competitor ids taken off the cast (versions stay for old videos)
 var _favorites: Array = []
+var _uses: Dictionary = {}
+var _photos: Dictionary = {}
 var _videos: Array = []
 var settings := {
 	"language": "pt_BR", "music": 0.7, "sfx": 0.85, "vibrate": true,
@@ -33,14 +40,23 @@ var stats := {"last_mode": "race", "last_arena": {}, "episode": 0, "season": 1, 
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(DIR)
+	lib = ContentLibrary.new()
+	lib.load_folder("res://content")
+	lib.load_folder("res://data/content")
+	for t in ["competitor", "arena"]:
+		for item in lib.list(t, true):
+			_shipped["%s:%s" % [t, item["id"]]] = true
 	var d := _load("data.json")
-	_user_competitors = d.get("competitors", {})
-	_user_arenas = d.get("arenas", {})
-	_hidden_builtin = d.get("hidden", [])
+	_hidden = d.get("hidden", [])
 	_favorites = d.get("favorites", [])
+	_uses = d.get("uses", {})
+	_photos = d.get("photos", {})
 	_videos = d.get("videos", [])
 	settings.merge(d.get("settings", {}), true)
 	stats.merge(d.get("stats", {}), true)
+	for doc in d.get("docs", []):
+		_register(doc)
+	_migrate_v0(d)
 
 
 func save() -> void:
@@ -48,8 +64,8 @@ func save() -> void:
 	if f == null:
 		return
 	f.store_string(JSON.stringify({
-		"competitors": _user_competitors, "arenas": _user_arenas, "hidden": _hidden_builtin,
-		"favorites": _favorites, "videos": _videos, "settings": settings, "stats": stats,
+		"docs": _docs, "hidden": _hidden, "favorites": _favorites, "uses": _uses, "photos": _photos,
+		"videos": _videos, "settings": settings, "stats": stats,
 	}, "\t"))
 
 
@@ -60,28 +76,66 @@ func _load(name: String) -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
+## Adds a document to the library. Returns false (and logs why) if the engine refuses it.
+func _register(doc: Dictionary) -> bool:
+	var res: Dictionary = lib.add(doc, "player")
+	var errors: Array = Array(res.get("errors", PackedStringArray()))
+	if not errors.is_empty():
+		push_warning("Repo: %s@%s refused: %s" % [doc.get("id"), doc.get("version"), ", ".join(errors)])
+		return false
+	_docs.append(doc)
+	return true
+
+
+## Data saved before content moved to the engine's documents (UI dictionaries keyed by id).
+func _migrate_v0(d: Dictionary) -> void:
+	if not d.has("competitors") and not d.has("arenas"):
+		return
+	for id in d.get("competitors", {}):
+		var c: Dictionary = d["competitors"][id]
+		_uses[id] = int(c.get("uses", 0))
+		save_competitor(c, true)
+	for id in d.get("arenas", {}):
+		if not ContentBridge.LEGACY_ARENA.has(id):
+			save_arena(d["arenas"][id], true)
+	save()
+
+
+func _latest(type: String, id: String) -> Dictionary:
+	return lib.get_item(type, id) if id != "" and lib.has_item(type, id) else {}
+
+
+func ref_of(type: String, id: String) -> String:
+	var doc := _latest(type, id)
+	return "" if doc.is_empty() else "%s@%d" % [doc["id"], int(doc["version"])]
+
+
 # ------------------------------------------------------------------ competitors
 func competitors() -> Array:
 	var out := []
-	for c in BuiltinContent.COMPETITORS:
-		if c["id"] in _hidden_builtin:
+	for item in lib.list("competitor"):
+		var doc: Dictionary = item["doc"]
+		if not ContentBridge.is_cast(doc) or doc["id"] in _hidden:
 			continue
-		var cc: Dictionary = _user_competitors.get(c["id"], c).duplicate(true)
-		cc["builtin"] = true
-		out.append(cc)
-	for id in _user_competitors:
-		if not _is_builtin_competitor(id):
-			out.append(_user_competitors[id].duplicate(true))
-	for c in out:
-		c["favorite"] = c["id"] in _favorites
+		out.append(_ui_competitor(doc))
+	out.sort_custom(func(a, b): return a["builtin"] and not b["builtin"])
 	return out
 
 
+func _ui_competitor(doc: Dictionary) -> Dictionary:
+	var c := ContentBridge.doc_to_competitor(doc)
+	var id: String = c["id"]
+	c["builtin"] = _shipped.has("competitor:" + id)
+	c["favorite"] = id in _favorites
+	c["uses"] = int(_uses.get(id, 0))
+	if _photos.has(id):
+		c["photo"] = _photos[id]
+	return c
+
+
 func competitor(id: String) -> Dictionary:
-	for c in competitors():
-		if c["id"] == id:
-			return c
-	return {}
+	var doc := _latest("competitor", id)
+	return {} if doc.is_empty() or not ContentBridge.is_cast(doc) else _ui_competitor(doc)
 
 
 func new_competitor() -> Dictionary:
@@ -94,37 +148,45 @@ func new_competitor() -> Dictionary:
 	}
 
 
-func save_competitor(c: Dictionary) -> String:
+## Saves the competitor as a new version when anything about it changed (old videos keep the
+## version they were made with). Uses, favourite and photo live beside the document.
+func save_competitor(c: Dictionary, quiet := false) -> String:
+	var id := str(c.get("id", ""))
+	if id == "":
+		id = "c-%d-%d" % [Time.get_unix_time_from_system(), randi() % 10000]
+	if c.has("uses"):
+		_uses[id] = int(c["uses"])
+	if str(c.get("photo", "")) != "":
+		_photos[id] = c["photo"]
 	var cc := c.duplicate(true)
-	if str(cc.get("id", "")) == "":
-		cc["id"] = "c-%d-%d" % [Time.get_unix_time_from_system(), randi() % 10000]
-	for k in ["favorite", "builtin", "_adv_open", "photo_source"]:
-		cc.erase(k)
-	_user_competitors[cc["id"]] = cc
-	save()
-	changed.emit("competitors")
-	return cc["id"]
+	cc["id"] = id
+	var prev := _latest("competitor", id)
+	var version := 1 if prev.is_empty() else int(prev["version"]) + 1
+	var doc := ContentBridge.competitor_to_doc(cc, version, PLAYER)
+	if prev.is_empty() or not ContentBridge.same_content(doc, prev):
+		_register(doc)
+	_hidden.erase(id)
+	if not quiet:
+		save()
+		changed.emit("competitors")
+	return id
 
 
-## Deletes right away and returns what undo_delete_competitor() needs to bring it back.
+## Takes it off the cast right away and returns what undo_delete_competitor() needs.
 func delete_competitor(id: String) -> Dictionary:
 	var c := competitor(id)
-	var token := {"competitor": c, "user": _user_competitors.get(id)}
-	_user_competitors.erase(id)
-	if _is_builtin_competitor(id) and not id in _hidden_builtin:
-		_hidden_builtin.append(id)
+	if not id in _hidden:
+		_hidden.append(id)
 	save()
 	changed.emit("competitors")
-	return token
+	return {"competitor": c}
 
 
 func undo_delete_competitor(token: Dictionary) -> void:
 	var c: Dictionary = token.get("competitor", {})
 	if c.is_empty():
 		return
-	_hidden_builtin.erase(c["id"])
-	if token.get("user") != null:
-		_user_competitors[c["id"]] = token["user"]
+	_hidden.erase(c["id"])
 	save()
 	changed.emit("competitors")
 
@@ -146,13 +208,6 @@ func set_favorite(id: String, on: bool) -> void:
 	changed.emit("competitors")
 
 
-func _is_builtin_competitor(id: String) -> bool:
-	for c in BuiltinContent.COMPETITORS:
-		if c["id"] == id:
-			return true
-	return false
-
-
 const _NAME_A := ["Zé", "Dona", "Seu", "Tia", "Mestre", "Dr.", "Capitão", "Vovó"]
 const _NAME_B := ["Bolota", "Pipoca", "Quindim", "Faísca", "Torresmo", "Biju", "Paçoca", "Cocada", "Tampinha", "Jujuba", "Brigadeiro", "Rapadura"]
 
@@ -163,17 +218,26 @@ func random_name() -> String:
 
 
 # ------------------------------------------------------------------ modes
+## The app's presets for each mode (names, the five tunable parameters) with what an arena needs
+## taken from the engine's mode document.
 func modes() -> Array:
-	return BuiltinContent.MODES.duplicate(true)
+	var out := []
+	for m in BuiltinContent.MODES:
+		out.append(mode(m["id"]))
+	return out
 
 
 func mode(id: String) -> Dictionary:
-	for m in BuiltinContent.MODES:
-		if m["id"] == id:
-			return m.duplicate(true)
-	return BuiltinContent.MODES[0].duplicate(true)
-
-
+	var m: Dictionary = BuiltinContent.MODES[0]
+	for mm in BuiltinContent.MODES:
+		if mm["id"] == id:
+			m = mm
+	var out := m.duplicate(true)
+	var doc := _latest("gameMode", out["id"])
+	if not doc.is_empty():
+		out["needs"] = ContentBridge.needs_of(doc)
+		out["ref"] = "%s@%d" % [doc["id"], int(doc["version"])]
+	return out
 func mode_defaults(id: String) -> Dictionary:
 	var out := {}
 	for p in mode(id)["params"]:
@@ -203,33 +267,38 @@ func rules_sentence(mode_id: String, params: Dictionary) -> String:
 # ------------------------------------------------------------------ arenas
 func arenas() -> Array:
 	var out := []
-	for a in BuiltinContent.ARENAS:
-		var aa: Dictionary = _user_arenas.get(a["id"], a).duplicate(true)
-		aa["builtin"] = true
-		out.append(aa)
-	for id in _user_arenas:
-		if not _is_builtin_arena(id):
-			out.append(_user_arenas[id].duplicate(true))
+	for item in lib.list("arena"):
+		out.append(_ui_arena(item["doc"]))
+	# Arenas made for one mode first, so each mode's default is a specialist, not the mixed one.
+	out.sort_custom(func(a, b): return (a["modes"] as Array).size() < (b["modes"] as Array).size())
 	return out
 
 
+func _ui_arena(doc: Dictionary) -> Dictionary:
+	var a := ContentBridge.doc_to_arena(doc)
+	a["builtin"] = _shipped.has("arena:" + str(a["id"]))
+	return a
+
+
 func arena(id: String) -> Dictionary:
-	for a in arenas():
-		if a["id"] == id:
-			return a
-	return {}
+	id = ContentBridge.LEGACY_ARENA.get(id, id)
+	var doc := _latest("arena", id)
+	return {} if doc.is_empty() else _ui_arena(doc)
 
 
 ## {ok, missing[], reason}: whether an arena can host a mode, and if not, why in words.
+## Missing pieces come first; a shipped arena also has to list the mode as one it was made for.
 func arena_fit(a: Dictionary, mode_id: String) -> Dictionary:
 	var missing := []
-	var feats: Array = a.get("features", [])
+	var feats: Array = a.get("features", ContentBridge.features(a))
 	for need in mode(mode_id)["needs"]:
 		if not need in feats:
 			missing.append(need)
 	var reason := ""
 	if not missing.is_empty():
 		reason = "Não serve: " + BuiltinContent.NEED_REASON[missing[0]]
+	elif a.get("builtin", false) and a.has("modes") and not mode_id in a["modes"]:
+		return {"ok": false, "missing": [], "reason": "Não serve: não foi feita para esse modo"}
 	return {"ok": missing.is_empty(), "missing": missing, "reason": reason}
 
 
@@ -248,18 +317,7 @@ func arenas_for_mode(mode_id: String) -> Array:
 
 ## Features follow from the pieces, so the editor never has to ask.
 func arena_features(arena_def: Dictionary, lines: Dictionary) -> Array:
-	var f := []
-	if lines.has("finish_y") and lines.has("start_y"):
-		f.append("finish")
-	if not arena_def.get("walls", true):
-		f.append("platform")
-	var moving := false
-	for o in arena_def.get("obstacles", []):
-		if o.get("kind") == "spinner":
-			moving = true
-	if not moving:
-		f.append("open")
-	return f
+	return ContentBridge.features({"arena": arena_def, "lines": lines})
 
 
 func new_arena() -> Dictionary:
@@ -268,23 +326,31 @@ func new_arena() -> Dictionary:
 		"lines": {"start_y": 14.0, "finish_y": 2.0}}
 
 
-func save_arena(a: Dictionary) -> String:
+## Saves as a new version when it changed; the player's arena hosts every mode its pieces allow.
+func save_arena(a: Dictionary, quiet := false) -> String:
 	var aa := a.duplicate(true)
-	if str(aa.get("id", "")) == "":
-		aa["id"] = "a-%d-%d" % [Time.get_unix_time_from_system(), randi() % 10000]
+	var id := str(aa.get("id", ""))
+	if id == "" or _shipped.has("arena:" + id):
+		id = "a-%d-%d" % [Time.get_unix_time_from_system(), randi() % 10000]
+	aa["id"] = id
 	aa.erase("builtin")
+	aa.erase("modes")
+	if aa["arena"].get("walls", true):
+		aa.erase("platform")
 	aa["features"] = arena_features(aa["arena"], aa.get("lines", {}))
-	_user_arenas[aa["id"]] = aa
-	save()
-	changed.emit("arenas")
-	return aa["id"]
-
-
-func _is_builtin_arena(id: String) -> bool:
-	for a in BuiltinContent.ARENAS:
-		if a["id"] == id:
-			return true
-	return false
+	var hosts := []
+	for m in BuiltinContent.MODES:
+		if arena_fit(aa, m["id"])["ok"]:
+			hosts.append(m["id"])
+	var prev := _latest("arena", id)
+	var version := 1 if prev.is_empty() else int(prev["version"]) + 1
+	var doc := ContentBridge.arena_to_doc(aa, version, PLAYER, hosts)
+	if prev.is_empty() or not ContentBridge.same_content(doc, prev):
+		_register(doc)
+	if not quiet:
+		save()
+		changed.emit("arenas")
+	return id
 
 
 # ------------------------------------------------------------------ videos
@@ -329,6 +395,8 @@ func set_setting(key: String, value) -> void:
 
 # ------------------------------------------------------------------ matches
 ## Turns a pick (roster, mode + params, arena, seed) into the config ArenaSim.setup() takes.
+## The engine resolves a Match document (pinned versions, so it replays the same later); the
+## app's mode presets (podium, obstacles, ring size, red light...) are applied on top.
 func build_config(roster: Array, mode_id: String, params: Dictionary, arena_id: String, match_seed: int,
 		title := "", subtitle := "") -> Dictionary:
 	var m := mode(mode_id)
@@ -338,13 +406,22 @@ func build_config(roster: Array, mode_id: String, params: Dictionary, arena_id: 
 	if a.is_empty() or not arena_fit(a, mode_id)["ok"]:
 		var fits := arenas_for_mode(mode_id)
 		a = fits[0] if not fits.is_empty() else arenas()[0]
-	var arena_def: Dictionary = a["arena"].duplicate(true)
-	var lines: Dictionary = a.get("lines", {})
-	var mode_def := {"kind": m["kind"], "max_seconds": float(p["max_seconds"])}
+	var refs := PackedStringArray()
+	for id in roster:
+		var r := ref_of("competitor", str(id))
+		if r != "":
+			refs.append(r)
+	var match_doc: Dictionary = lib.make_match(m.get("ref", mode_id), "%s@%d" % [a["id"], a["version"]], refs, match_seed)
+	var cfg: Dictionary = lib.resolve_match(match_doc)
+	var errors: Array = Array(cfg.get("errors", PackedStringArray()))
+	if not errors.is_empty():
+		push_error("Repo.build_config: " + ", ".join(errors))
+		return {}
+	var mode_def: Dictionary = cfg["mode"]
+	var arena_def: Dictionary = cfg["arena"]
+	mode_def["max_seconds"] = float(p["max_seconds"])
 	match m["kind"]:
 		"race":
-			mode_def["start_y"] = lines.get("start_y", 14.5)
-			mode_def["finish_y"] = lines.get("finish_y", 1.5)
 			var obs: Array = arena_def["obstacles"]
 			if p["obstacles"] == "poucos":
 				var kept := []
@@ -353,62 +430,32 @@ func build_config(roster: Array, mode_id: String, params: Dictionary, arena_id: 
 						kept.append(obs[i])
 				arena_def["obstacles"] = kept
 			elif p["obstacles"] == "muitos":
-				arena_def["obstacles"] = obs + _extra_bumpers(arena_def, lines)
+				arena_def["obstacles"] = obs + _extra_bumpers(arena_def, a.get("lines", {}))
 		"last_standing":
-			mode_def["platform_radius"] = {"pequeno": 3.2, "medio": 4.0, "grande": 4.4}[p["platform"]]
-			mode_def["min_platform_radius"] = 1.3
+			var scale: float = {"pequeno": 0.8, "medio": 1.0, "grande": 1.1}[p["platform"]]
+			if arena_def.has("platform"):
+				arena_def["platform"]["radius"] = float(arena_def["platform"]["radius"]) * scale
+				mode_def["platform_radius"] = arena_def["platform"]["radius"]
 			mode_def["shrink_start"] = float(p["shrink_start"])
 		"red_light":
-			mode_def["start_y"] = lines.get("start_y", 14.0)
-			mode_def["finish_y"] = lines.get("finish_y", 3.0)
 			var red: Array = {"curto": [1.0, 2.0], "normal": [1.5, 3.0], "longo": [2.5, 4.0]}[p["red_length"]]
 			mode_def["red_min"] = red[0]
 			mode_def["red_max"] = red[1]
 			mode_def["move_tolerance"] = {"bonzinho": 0.55, "normal": 0.35, "rigoroso": 0.2}[p["tolerance"]]
-	var comps := []
-	for i in roster.size():
-		var c := competitor(str(roster[i]))
-		if c.is_empty():
-			continue
-		comps.append(to_sim_competitor(c, a.get("bounce", 0.3), bool(p.get("chaos_boost", false))))
-	return {
-		"seed": match_seed,
-		"title": title if title != "" else m["name"],
-		"subtitle": subtitle if subtitle != "" else m["tagline"],
-		"mode_id": mode_id,
-		"arena_id": a["id"],
-		"arena_name": a["name"],
-		"floor": a.get("floor", "#BDF2D5"),
-		"podium": int(p["podium"]),
-		"arena": arena_def,
-		"mode": mode_def,
-		"competitors": comps,
-	}
-
-
-const _SIM_SHAPE := {"circulo": "circle", "hexagono": "circle", "quadrado": "box", "capsula": "box", "triangulo": "triangle"}
-
-func to_sim_competitor(c: Dictionary, arena_bounce := 0.3, chaos_boost := false) -> Dictionary:
-	var at: Dictionary = c.get("attrs", {})
-	var pe: Dictionary = c.get("personality", {})
-	var bounce := lerpf(0.1, 0.85, at.get("bounce", 0.5))
-	return {
-		"id": c["id"], "name": c["name"], "color": c["color"],
-		"shape": _SIM_SHAPE.get(c.get("shape", "circulo"), "circle"),
-		"look": c.get("shape", "circulo"),
-		"size": lerpf(0.36, 0.56, at.get("size", 0.5)),
-		"speed": lerpf(2.2, 4.0, at.get("speed", 0.5)),
-		"density": lerpf(0.6, 1.8, at.get("weight", 0.5)),
-		"friction": lerpf(0.1, 0.9, at.get("friction", 0.5)),
-		"accel": lerpf(0.6, 1.6, at.get("accel", 0.5)),
-		"bounce": maxf(bounce, arena_bounce) if arena_bounce > 0.5 else bounce,
-		"personality": {
-			"aggression": pe.get("aggression", 0.5),
-			"caution": pe.get("caution", 0.5),
-			"reaction": 1.0 - float(pe.get("reaction", 0.5)),
-			"chaos": clampf(float(pe.get("chaos", 0.3)) + (0.3 if chaos_boost else 0.0), 0.0, 1.0),
-		},
-	}
+	for c in cfg["competitors"]:
+		var ui := competitor(str(c["id"]))
+		c["look"] = ui.get("shape", ContentBridge.SIM_TO_UI_SHAPE.get(str(c.get("shape", "circle")), "circulo"))
+		if bool(p.get("chaos_boost", false)):
+			c["personality"]["chaos"] = clampf(float(c["personality"]["chaos"]) + 0.3, 0.0, 1.0)
+	cfg["title"] = title if title != "" else m["name"]
+	cfg["subtitle"] = subtitle if subtitle != "" else m["tagline"]
+	cfg["mode_id"] = mode_id
+	cfg["arena_id"] = a["id"]
+	cfg["arena_name"] = a["name"]
+	cfg["floor"] = a.get("floor", "#BDF2D5")
+	cfg["podium"] = int(p["podium"])
+	cfg["params"] = p
+	return cfg
 
 
 func _extra_bumpers(arena_def: Dictionary, lines: Dictionary) -> Array:

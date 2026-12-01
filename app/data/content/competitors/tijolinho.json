@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../sim-core/schemas/competitor.schema.json",
+  "schemaVersion": 1,
+  "type": "competitor",
+  "id": "tijolinho",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Tijolinho",
+  "tags": [
+    "elenco",
+    "forma-quadrado"
+  ],
+  "look": {
+    "shape": "box",
+    "color": "#8C5CFF",
+    "face": "default"
+  },
+  "body": {
+    "size": 0.48,
+    "density": 1.62,
+    "bounce": 0.25,
+    "friction": 0.5
+  },
+  "stats": {
+    "speed": 2.92,
+    "accel": 1.1
+  },
+  "personality": {
+    "aggression": 0.65,
+    "caution": 0.55,
+    "reaction": 0.25,
+    "chaos": 0.35,
+    "greed": 0.35
+  },
+  "character": {
+    "archetype": "tanque"
+  }
+}

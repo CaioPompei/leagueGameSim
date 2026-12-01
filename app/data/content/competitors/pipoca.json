@@ -1,0 +1,38 @@
+{
+  "$schema": "../../../../sim-core/schemas/competitor.schema.json",
+  "schemaVersion": 1,
+  "type": "competitor",
+  "id": "pipoca",
+  "version": 1,
+  "authorId": "builtin",
+  "name": "Pipoca",
+  "tags": [
+    "elenco",
+    "forma-triangulo"
+  ],
+  "look": {
+    "shape": "triangle",
+    "color": "#19C3C3",
+    "face": "default"
+  },
+  "body": {
+    "size": 0.44,
+    "density": 1.02,
+    "bounce": 0.662,
+    "friction": 0.5
+  },
+  "stats": {
+    "speed": 3.37,
+    "accel": 1.1
+  },
+  "personality": {
+    "aggression": 0.5,
+    "caution": 0.35,
+    "reaction": 0.4,
+    "chaos": 0.5,
+    "greed": 0.45
+  },
+  "character": {
+    "archetype": "saltitante"
+  }
+}
