@@ -52,9 +52,11 @@ func setup(cfg: Dictionary) -> bool:
 	stop()
 	enabled = false
 	if not ClassDB.class_exists("MatchAudio"):
+		push_warning("MatchSound: MatchAudio missing from the extension, no sound")
 		return false
 	planner = ClassDB.instantiate("MatchAudio")
 	if not planner.load_bank("res://audio/bank.json"):
+		push_warning("MatchSound: %s" % planner.get_last_error())
 		return false
 	if _streams.is_empty():
 		_load_streams()
@@ -65,6 +67,9 @@ func setup(cfg: Dictionary) -> bool:
 	ramps.clear()
 	for i in range(LAYER_BUS + 1):
 		ramps.append({"from": 0.0, "to": 0.0, "start": 0.0, "len": 0.0})
+	if not _streams.has("hit_light"):
+		push_warning("MatchSound: clips missing from res://audio")
+		return false
 	planner.begin_live(cfg)
 	event_cursor = 0
 	tick = 0

@@ -12,6 +12,7 @@ var quit_after_export := false
 
 
 func _ready() -> void:
+	UiSound.install(self)
 	# Dev shortcut: godot --path app res://scenes/match.tscn -- --mode=last_standing --seed=7 --count=8
 	for arg in OS.get_cmdline_user_args():
 		var kv := arg.trim_prefix("--").split("=")

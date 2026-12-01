@@ -39,7 +39,11 @@ var fx_clock := 0.0          # displayed time in ticks: tick - 1 + interpolation
 var event_cursor := 0
 var acc := 0.0
 var speed := 1.0
-var paused := false
+var paused := false:
+	set(v):
+		paused = v
+		if sound:
+			sound.set_paused(v)  # app screens toggle `paused` directly
 var clean_mode := false
 var go_flash := 0.0
 var results_shown := false
@@ -419,8 +423,6 @@ func _layout() -> void:
 
 func _toggle_pause() -> void:
 	paused = not paused
-	if sound:
-		sound.set_paused(paused)
 	pause_button.text = tr("Resume") if paused else tr("Pause")
 
 
