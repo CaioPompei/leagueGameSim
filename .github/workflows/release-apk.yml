@@ -1,12 +1,23 @@
 name: Release APK
 
 # Builds the Android APK when a release is published from main and attaches it to the release.
-# "Run workflow" (workflow_dispatch) builds the same APK from main without a release, as an artifact.
+# "Run workflow" (workflow_dispatch) builds the same APK from main. With a version (e.g. 0.2) it also
+# creates the tag and the release on the main commit it built and attaches the APK; without one it only
+# uploads the APK as an artifact.
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version to create from main (e.g. 0.2). Leave empty for an artifact-only build."
+        required: false
+        default: ""
+      notes:
+        description: "Release notes (optional)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -42,11 +53,29 @@ jobs:
             exit 1
           fi
 
+      - name: New release tag must not exist yet
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^v?[0-9]+(\.[0-9]+){1,2}([-.][0-9A-Za-z.]+)?$'; then
+            echo "::error::Version '$VERSION' is not a version number like 0.2 or 1.0.1."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" > /dev/null; then
+            echo "::error::Tag $VERSION already exists. Pick a new version."
+            exit 1
+          fi
+
       - name: Version
         id: version
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
         run: |
           if [ "${{ github.event_name }}" = "release" ]; then
             NAME="${{ github.event.release.tag_name }}"
+          elif [ -n "$DISPATCH_VERSION" ]; then
+            NAME="$DISPATCH_VERSION"
           else
             NAME="0.0.0-main.${{ github.run_number }}"
           fi
@@ -195,6 +224,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" "app/export/${{ steps.version.outputs.file }}" --clobber
+
+      - name: Create release with the APK
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -e
+          gh release create "$VERSION" "app/export/${{ steps.version.outputs.file }}" \
+            --repo "${{ github.repository }}" \
+            --target "$(git rev-parse HEAD)" \
+            --title "Alpha ${VERSION#v}" \
+            --notes "${NOTES:-Build from main at $(git rev-parse --short HEAD).}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
