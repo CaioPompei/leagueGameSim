@@ -32,6 +32,9 @@ var controls: HBoxContainer
 var speed_button: Button
 var pause_button: Button
 var results: PanelContainer
+var fx: FxLayer              # effects locked to the sim clock (same in the preview and the video)
+var sound: MatchSound        # live sound in the preview; the export mixes its own track offline
+var fx_clock := 0.0          # displayed time in ticks: tick - 1 + interpolation alpha
 
 var event_cursor := 0
 var acc := 0.0
@@ -43,6 +46,7 @@ var results_shown := false
 var export_mode := false
 var embedded := false   # hosted by an app screen: no buttons, no results card, emits finished
 var lead_changes := 0
+var go_done := false
 
 
 func _ready() -> void:
@@ -50,8 +54,12 @@ func _ready() -> void:
 	if cfg.is_empty():
 		cfg = Game.config if not Game.config.is_empty() else Game.make_config()
 	_build_ui()
-	view.manual_clock = export_mode
+	# The view's animations follow the sim clock, not the wall clock (see _sync_clock).
+	view.manual_clock = true
 	controls.visible = not export_mode and not embedded
+	if not export_mode:
+		sound = MatchSound.new()
+		add_child(sound)
 	sim = Game.new_sim()
 	if sim == null:
 		big_label.text = tr("ArenaSim extension missing")
@@ -80,6 +88,12 @@ func _start() -> void:
 	view.finished_at.clear()
 	view.texts.clear()
 	view.bubbles.clear()
+	fx.clear()
+	fx_clock = 0.0
+	go_done = false
+	if sound:
+		sound.setup(cfg)
+		sound.set_paused(paused)
 	footer_label.text = tr("MATCH #%d  ·  engine v%d") % [int(cfg["seed"]), sim.get_engine_version()]
 	_process_events()
 	_refresh_overlay()
@@ -89,6 +103,7 @@ func _start() -> void:
 func _process(delta: float) -> void:
 	if not export_mode:
 		_advance(delta)
+		_sync_clock(delta)
 
 
 ## Export mode: one video frame = one sim tick, whatever the real frame time is.
@@ -96,7 +111,27 @@ func advance_frame(dt: float = SimC.DT) -> void:
 	acc = 0.0
 	_advance(dt)
 	view.alpha = 1.0  # draw the tick just simulated, no interpolation between video frames
-	view.advance(dt)
+	_sync_clock(dt)
+
+
+## Moves the effects and the view's animations to the displayed time: tick - 1 + alpha while the
+## match runs (the view interpolates from the previous tick to the current one), then on by the
+## frame time (scaled by the speed, frozen while paused) once it is over. In export mode alpha is 1
+## and each frame is one tick, so the video shows the effects exactly as the preview does.
+func _sync_clock(delta: float) -> void:
+	if sim == null or not sim.is_ready():
+		return
+	var c: float
+	if sim.is_done():
+		c = fx_clock + (0.0 if paused else delta * speed * SimC.TICKS_PER_SECOND)
+	else:
+		c = float(sim.get_tick()) - 1.0 + view.alpha
+	c = maxf(c, fx_clock)
+	view.advance((c - fx_clock) / SimC.TICKS_PER_SECOND)
+	fx_clock = c
+	fx.ppm = view.ppm
+	fx.set_clock(fx_clock)
+	view.position = fx.shake_offset()
 
 
 func _advance(delta: float) -> void:
@@ -117,6 +152,8 @@ func _advance(delta: float) -> void:
 			steps += 1
 		if sim.is_done():
 			acc = 0.0
+		if sound:
+			sound.update(sim)
 	view.alpha = clampf(acc / SimC.DT, 0.0, 1.0)
 	view.obstacles = sim.get_obstacle_states()
 	view.phase = sim.get_phase()
@@ -156,17 +193,26 @@ func _process_events() -> void:
 			lead_changes += 1
 		var a: int = e["a"]
 		var b: int = e["b"]
+		var tick: int = e["tick"]
 		match int(e["type"]):
 			SimC.Ev.PHASE_CHANGE:
 				var p := int(e["extra"])
 				if p == SimC.Phase.RUNNING or p == SimC.Phase.GREEN:
 					go_flash = 0.7
+				if p == SimC.Phase.RUNNING or (p == SimC.Phase.GREEN and not go_done):
+					go_done = true
+					fx.spawn_confetti(tick, _arena_center(), 40, FxLayer.CONFETTI_COLORS, 1.4, 0.8)
 				if p == SimC.Phase.RED:
 					view.push_text(tr("FREEZE!"), _arena_center(), Color("#e5484d"), 110, 0.9)
 			SimC.Ev.COLLISION:
 				var v: float = e["value"]
 				view.hit_until[a] = view.time + 0.5
 				view.hit_until[b] = view.time + 0.5
+				var at := (_tick_pos(a) + _tick_pos(b)) * 0.5
+				if v > 3.5:
+					fx.spawn_impact(tick, at, (v - 3.5) / 4.0, a * 31 + b)
+				elif v > 1.5:
+					fx.spawn_sparks(tick, at, a * 31 + b)
 				if v > 3.5:
 					var mid := (view.competitor_pos(a) + view.competitor_pos(b)) * 0.5
 					view.push_text(tr(HIT_WORDS[int(e["tick"]) % HIT_WORDS.size()]), mid, Color("#ffd23f"), 50, 0.8)
@@ -174,9 +220,12 @@ func _process_events() -> void:
 				view.hit_until[a] = view.time + 0.4
 				if float(e["value"]) > 2.0:
 					var kind: String = cfg["arena"]["obstacles"][b].get("kind", "wall") if b >= 0 else "wall"
+					if kind == "bumper":
+						fx.spawn_ring(tick, _tick_pos(a), Color("#FF7AC6"))
 					var word := tr("BOING!") if kind == "bumper" else tr("WHACK!")
 					view.push_text(word, view.competitor_pos(a), Color("#ff6b9a"), 44, 0.7)
 			SimC.Ev.FROZEN:
+				fx.spawn_freeze(tick, _tick_pos(a), a)
 				view.push_text(tr("FROZEN!"), view.competitor_pos(a), Color("#8fd8ff"), 52, 1.2)
 				view.say(a, tr("Oh no…"), 1.4)
 			SimC.Ev.ELIMINATED:
@@ -184,14 +233,33 @@ func _process_events() -> void:
 				var frozen := st.size() > a * SimC.STRIDE + SimC.F_FROZEN and st[a * SimC.STRIDE + SimC.F_FROZEN] > 0.5
 				if not frozen:
 					view.push_text(tr("OUT!"), view.competitor_pos(a), Color("#ff8a8a"), 52, 1.0)
+					var col := Color(comps[a].get("color", "#888888"))
+					if cfg["mode"]["kind"] == "last_standing":
+						# POOF where it lands, once the 0.7 s fall animation is over (42 ticks).
+						fx.spawn_poof(tick + 42, _tick_pos(a), col, a)
+					else:
+						fx.spawn_poof(tick, _tick_pos(a), col, a)
+					fx.spawn_ring(tick, _tick_pos(a), FxLayer.ERROR, 1.6, 0.3)
 			SimC.Ev.FINISHED:
 				var place := int(e["extra"])
 				if place <= 3 and sim.get_phase() != SimC.Phase.CELEBRATION:
 					view.push_text(Content.ordinal(place), view.competitor_pos(a), Color("#ffd23f"), 64, 1.2)
 			SimC.Ev.WINNER:
 				view.say(a, tr("%s wins!") % comps[a]["name"], 3.5)
+				var wc := Color(comps[a].get("color", "#FFC531"))
+				fx.spawn_confetti(tick, _tick_pos(a), 120, [wc, wc.lightened(0.35), Color("#FFC531"), Color("#FFF7EE")], 2.4, 1.0, a)
 			SimC.Ev.LEAD_CHANGE:
 				view.say(a, tr(LEAD_LINES[int(e["tick"]) % LEAD_LINES.size()]), 1.3)
+
+
+## Position on the event's own tick (no interpolation), so effects spawn at the same spot in the
+## preview and in the video.
+func _tick_pos(i: int) -> Vector2:
+	var k := i * SimC.STRIDE
+	var st: PackedFloat32Array = view.curr
+	if i < 0 or st.size() <= k + 1:
+		return _arena_center()
+	return Vector2(st[k], st[k + 1])
 
 
 func _arena_center() -> Vector2:
@@ -265,6 +333,8 @@ func _build_ui() -> void:
 	add_child(arena_holder)
 	view = ArenaView.new()
 	arena_holder.add_child(view)
+	fx = FxLayer.new()
+	view.add_child(fx)
 
 	var header := VBoxContainer.new()
 	header.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -347,6 +417,8 @@ func _layout() -> void:
 
 func _toggle_pause() -> void:
 	paused = not paused
+	if sound:
+		sound.set_paused(paused)
 	pause_button.text = tr("Resume") if paused else tr("Pause")
 
 
