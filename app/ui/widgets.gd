@@ -212,3 +212,77 @@ class Logo extends Control:
 		draw_texture(a, c + Vector2(w * 0.5 - RB.px(30) * k, -h * 0.5 - RB.px(34) * k))
 		var b := Avatar.texture_for("triangulo", "#3FA9F5", "susto", 40 * k)
 		draw_texture(b, c + Vector2(-w * 0.5 - RB.px(18) * k, h * 0.5 - RB.px(26) * k))
+
+
+## Video scrubber: tomato progress, white knob, and dots on the track for eliminations (tomato)
+## and podium finishes (yellow). Emits seek(seconds) while dragging or tapping.
+class Scrub extends Control:
+	signal seek(seconds: float)
+	var total := 1.0
+	var value := 0.0
+	var markers: Array = []
+	var _drag := false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, RB.px(36))
+		focus_mode = Control.FOCUS_ALL
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tooltip_text = "Linha do tempo: arraste para achar o lance"
+
+	func set_value(v: float) -> void:
+		if not _drag:
+			value = v
+			queue_redraw()
+
+	func _x(t: float) -> float:
+		var pad := RB.px(12)
+		return pad + (size.x - pad * 2) * clampf(t / maxf(total, 0.01), 0, 1)
+
+	func _draw() -> void:
+		var y := size.y * 0.5
+		var h := RB.px(12)
+		var r := Rect2(0, y - h * 0.5, size.x, h)
+		var track := RB.flat(RB.BRANCO, 999)
+		track.border_color = RB.INK
+		track.set_border_width_all(RB.pxi(2))
+		draw_style_box(track, r)
+		var fill := RB.flat(RB.TOMATE, 999)
+		fill.border_color = RB.INK
+		fill.set_border_width_all(RB.pxi(2))
+		draw_style_box(fill, Rect2(r.position, Vector2(maxf(h, _x(value)), h)))
+		for m in markers:
+			var c := Vector2(_x(m["t"]), y)
+			draw_circle(c, RB.px(6), RB.TOMATE if m["kind"] == "out" else RB.GEMA)
+			draw_arc(c, RB.px(6), 0, TAU, 20, RB.INK, RB.px(2), true)
+		var k := Vector2(_x(value), y)
+		draw_circle(k, RB.px(12), RB.BRANCO)
+		draw_arc(k, RB.px(12), 0, TAU, 32, RB.INK, RB.px(2.5), true)
+
+	func _gui_input(event: InputEvent) -> void:
+		var pos := Vector2.ZERO
+		var act := false
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			_drag = event.pressed
+			pos = event.position
+			act = true
+		elif event is InputEventMouseMotion and _drag:
+			pos = event.position
+			act = true
+		elif event is InputEventScreenTouch:
+			_drag = event.pressed
+			pos = event.position
+			act = true
+		elif event is InputEventScreenDrag:
+			pos = event.position
+			act = true
+		elif event.is_action_pressed("ui_left"):
+			seek.emit(maxf(0, value - 5))
+		elif event.is_action_pressed("ui_right"):
+			seek.emit(minf(total, value + 5))
+		if act:
+			var pad := RB.px(12)
+			value = clampf((pos.x - pad) / maxf(1, size.x - pad * 2), 0, 1) * total
+			queue_redraw()
+			if not _drag or event is InputEventMouseMotion or event is InputEventScreenDrag:
+				seek.emit(value)
+			accept_event()

@@ -472,6 +472,8 @@ static func tap_card(content: Control, bg: Color, cb: Callable, tip := "", radiu
 	if cb.is_valid():
 		b.pressed.connect(cb)
 	p.add_child(b)
+	# Behind the content: taps on text/art fall through to it, real buttons inside keep theirs.
+	p.move_child(b, 0)
 	# PanelContainer fits every child to its content rect; the button must cover the border too.
 	p.sort_children.connect(func():
 		b.position = Vector2.ZERO
