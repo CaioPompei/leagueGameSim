@@ -77,6 +77,18 @@ void Planner::cue(uint32_t tick, const char* group, float gain_db, float pitch_v
 	plan_.cues.push_back(c);
 }
 
+void Planner::voice(uint32_t tick, int who, const char* kind, Mood mood) {
+	if (who < 0 || static_cast<size_t>(who) >= info_.voices.size()) return;
+	const VoiceProfile& v = info_.voices[static_cast<size_t>(who)];
+	if (v.bank.empty()) return;
+	const std::string group = "voice_" + v.bank + "_" + kind;
+	cue(tick, group.c_str(), -6.0f, 0.04f, 500, who);
+	Cue& c = plan_.cues.back();
+	const float mood_rate = mood == Mood::Angry ? 0.88f : mood == Mood::Scared ? 1.15f : mood == Mood::Happy ? 1.05f : 1.0f;
+	c.rate *= v.pitch * mood_rate;
+	c.voice = true;
+}
+
 void Planner::layer(int64_t sample, int l, float gain, int64_t fade) {
 	plan_.music.push_back({ sample, l, gain, fade });
 }
@@ -172,6 +184,7 @@ void Planner::feed(const Event& e) {
 			any_heavy_ = true;
 			last_heavy_ = t;
 			cue(t, "hit_heavy", -4.0f + 4.0f * clamp01((v - kHeavyMin) / 4.0f), 0.06f, 200, a);
+			voice(t, a, "hurt", Mood::Scared);
 		} else if (v >= kLightMin) {
 			if ((any_light_ && t - last_light_ < kLightGap) || (any_heavy_ && t - last_heavy_ < kLightGap)) break;
 			any_light_ = true;
@@ -216,6 +229,7 @@ void Planner::feed(const Event& e) {
 			any_duck_ = true;
 			last_duck_ = t;
 		}
+		voice(t, a, "ko", Mood::Neutral);
 		update_intensity(t);
 		break;
 	}
@@ -234,9 +248,12 @@ void Planner::feed(const Event& e) {
 	case EventType::Winner:
 		stop_music(t);
 		cue(t, "jingle_victory", -1.0f, 0.0f, 400);
+		voice(t, a, "cheer", Mood::Happy);
+		break;
+	case EventType::LeadChange:
+		voice(t, a, "taunt", Mood::Angry);
 		break;
 	case EventType::MatchStart:
-	case EventType::LeadChange:
 	case EventType::MatchEnd:
 		break;
 	}

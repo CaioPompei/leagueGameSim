@@ -207,7 +207,7 @@ std::vector<int16_t> render(const Bank& bank, const Plan& plan, int64_t frames, 
 	for (const Cue& c : plan.cues) {
 		const Clip* clip = bank.get(c.group, c.seed);
 		if (!clip) {
-			++s.cues_missing;
+			if (!c.voice) ++s.cues_missing;
 			continue;
 		}
 		const int64_t start = static_cast<int64_t>(c.tick) * kSamplesPerTick;

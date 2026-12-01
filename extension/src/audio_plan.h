@@ -44,6 +44,7 @@ struct Cue {
 	float gain_db = 0.0f;
 	float rate = 1.0f; // playback speed (pitch), 1 = original
 	float pan = 0.0f;  // -1 left .. 1 right
+	bool voice = false; // a competitor's voice: optional, a missing bank is not an error
 };
 
 // From `sample`, the layer's gain goes linearly to `gain` over `fade` samples.
@@ -61,10 +62,23 @@ struct Duck {
 	int64_t hold = 0;
 };
 
+// A competitor's signature voice: non-verbal sounds (syllables, beeps, grunts) from its own bank
+// groups, named "voice_<bank>_<kind>" (kind: taunt, react, cheer, hurt, ko). Pitch is applied as
+// the playback rate; mood bends it (anger: lower, fear: higher). Empty bank = silent competitor.
+// The planner already emits these cues; the banks themselves are not made yet.
+struct VoiceProfile {
+	std::string bank;
+	float pitch = 1.0f; // playback rate multiplier
+	float speed = 1.0f; // reserved for time-stretching syllables (not applied yet)
+};
+
+enum class Mood : uint8_t { Neutral = 0, Happy = 1, Angry = 2, Scared = 3 };
+
 struct MatchInfo {
 	arena::ModeKind mode = arena::ModeKind::Race;
 	int competitors = 2;
 	std::vector<arena::ObstacleKind> obstacles;
+	std::vector<VoiceProfile> voices; // per competitor, optional
 };
 
 struct Plan {
@@ -96,6 +110,7 @@ public:
 
 private:
 	void cue(uint32_t tick, const char* group, float gain_db, float pitch_var, uint32_t salt, int who = -1);
+	void voice(uint32_t tick, int who, const char* kind, Mood mood);
 	void layer(int64_t sample, int layer, float gain, int64_t fade);
 	void start_music(uint32_t tick);
 	void set_tension(int64_t sample);

@@ -21,6 +21,15 @@ aa::MatchInfo parse_info(const Dictionary& cfg) {
 	                                    : arena::ModeKind::Race;
 	Array comps = cfg.get("competitors", Array());
 	info.competitors = static_cast<int>(comps.size());
+	for (int64_t i = 0; i < comps.size(); ++i) {
+		Dictionary c = comps[i];
+		Dictionary v = c.get("voice", Dictionary());
+		aa::VoiceProfile p;
+		p.bank = String(v.get("bank", "")).utf8().get_data();
+		p.pitch = static_cast<float>(static_cast<double>(v.get("pitch", 1.0)));
+		p.speed = static_cast<float>(static_cast<double>(v.get("speed", 1.0)));
+		info.voices.push_back(p);
+	}
 	Dictionary arena_d = cfg.get("arena", Dictionary());
 	Array obs = arena_d.get("obstacles", Array());
 	for (int64_t i = 0; i < obs.size(); ++i) {
@@ -135,6 +144,7 @@ Dictionary MatchAudio::cue_dict(const aa::Cue& c) const {
 	d["gain_db"] = c.gain_db;
 	d["rate"] = c.rate;
 	d["pan"] = c.pan;
+	d["voice"] = c.voice;
 	return d;
 }
 
