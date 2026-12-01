@@ -6,8 +6,8 @@ A mobile platform to create competitors, build arenas, simulate physics-driven m
 
 | Path | What it is |
 | --- | --- |
-| `sim-core/` | C++17 simulation core built on Box2D v3. Deterministic: same config + same seed = same match on every device. Knows nothing about rendering. |
-| `extension/` | GDExtension that exposes the core to Godot (`ArenaSim` class). |
+| `sim-core/` | C++17 simulation core built on Box2D v3, organised as an ECS. Deterministic: same config + same seed = same match on every device. Knows nothing about rendering. Also loads and validates the JSON content. |
+| `extension/` | GDExtension that exposes the core to Godot (`ArenaSim`, `ContentLibrary`, `VideoEncoder`). |
 | `app/` | Godot 4 app (2D): menu, match, 9:16 overlay and results. |
 | `third_party/` | Submodules: Box2D v3.2.0 and godot-cpp (branch 4.5). |
 | `.github/workflows/` | Determinism checks, the Android build of the extension, and the APK for every published release. |
@@ -17,6 +17,28 @@ A mobile platform to create competitors, build arenas, simulate physics-driven m
 - **Crazy Race**: first across the finish line wins, with bumpers and a spinner on the way.
 - **Last One Standing**: the platform shrinks over time; fall off and you're out.
 - **Red Light, Green Light**: move on red and you freeze.
+
+## Content (JSON)
+
+Competitors, arenas, game modes, matches and video presets are JSON files in `app/content/`, one folder per type. Each file has `schemaVersion`, `id`, `version` and `authorId`, and refers to other content as `"id@version"`; a stored version never changes, so old matches replay exactly. The schemas are in `sim-core/schemas/` (JSON Schema 2020-12, compiled into the core; run `python3 sim-core/tools/embed_schemas.py` after editing one).
+
+An arena lists the modes it supports in `supportedModes`, and each mode lists the pieces it `requires` (a race needs `spawn` and `finish`, last standing a `platform`). Loading fails if an arena lists a mode it cannot host.
+
+```bash
+./sim-core/build/arena_cli check app/content                                 # validate the folder
+./sim-core/build/arena_cli match app/content/matches/demo_race.json          # play a Match file
+python3 sim-core/tools/check_content.py                                      # same files, reference validator
+```
+
+In Godot:
+
+```gdscript
+var lib := ContentLibrary.new()
+lib.load_folder("res://content")
+var match := lib.make_match("race", "pista_maluca", ["red", "blue", "green"], 42)
+var sim := ArenaSim.new()
+sim.setup_match(lib, match)        # or sim.setup(lib.resolve_match(match))
+```
 
 ## Running the core and its tests
 
