@@ -83,6 +83,16 @@ struct Stats {
 
 // Decision state of an AI-controlled competitor. Its random stream is its own, so changing how
 // one competitor thinks never changes another's choices.
+// What a competitor is busy with. Cruise is the mode's normal behaviour; the others are short
+// manoeuvres shared by every mode (see brain.cpp).
+enum class Action : uint8_t {
+	Cruise = 0,
+	Windup = 1,  // backs off a little, eyes on the target
+	Dash = 2,    // launched at the target, coasting on momentum
+	Recover = 3, // after a dash or a hit: regains control
+	Dodge = 4,   // sidesteps an incoming dash or breaks a shoving match
+};
+
 struct Brain {
 	Personality personality;
 	Pcg32 rng;
@@ -91,13 +101,30 @@ struct Brain {
 	int decideIn = 0;
 	int reactIn = 0;
 	bool braking = false;
+
+	Action action = Action::Cruise;
+	int actionTicks = 0;
+	int cooldown = 0;            // ticks until it may dash again
+	int stun = 0;                // ticks without control after being hit
+	int dashTarget = -1;
+	b2Vec2 dashDir = {0.0f, 0.0f};
+	b2Vec2 dodgeDir = {0.0f, 0.0f};
+	float side = 1.0f;           // preferred side to pass obstacles on (+1 / -1)
+	int pushWith = -1;           // rival it is leaning on
+	int pushTicks = 0;
+	int threat = -1;             // rival dashing at it
+	int dodgeIn = -1;            // reaction delay before dodging, -1 = not reacting
 };
 
-// What the brain wants this tick; the steering system turns it into a force.
+// What the brain wants this tick; the steering system turns it into a force (and an optional
+// one-off impulse for a dash). coast = no force at all: the body flies on its momentum.
 struct Intent {
 	b2Vec2 desired = {0.0f, 0.0f};
 	float strength = 0.0f;
 	bool active = false;
+	bool coast = false;
+	bool hasImpulse = false;
+	b2Vec2 impulse = {0.0f, 0.0f};
 };
 
 struct Team {
@@ -233,7 +260,16 @@ struct World {
 		in.desired = desired;
 		in.strength = strength;
 		in.active = true;
+		in.coast = false;
 	}
+
+	void coast(int i) {
+		Intent& in = intent(i);
+		in.active = true;
+		in.coast = true;
+	}
+
+	float sizeOf(int i) const { return shapes.get(competitor(i)).radius; }
 
 	int activeCount() const {
 		int n = 0;

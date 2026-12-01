@@ -1,9 +1,9 @@
 # mode ticks winner state_hash  (preset: 6 competitors, seed 12345)
 # content:<match> lines play app/content/matches through the content library.
 # Regenerate with ARENA_UPDATE_GOLDEN=1 ./arena_tests and bump kEngineVersion.
-race 880 5 69c8243c93f6b727
-last_standing 2461 4 7535eda390b6100d
-red_light 836 0 69f773e5fcedfd4e
-content:demo_last_standing 2283 3 feea8be287b9bf93
-content:demo_race 860 5 72654c739586b8e3
-content:demo_red_light 846 0 d4a3fe5d2034c4a5
+race 855 4 2c45e427cba0e86f
+last_standing 1475 2 e6dbc5351c0db172
+red_light 1106 2 6105fefa1c3c10f2
+content:demo_last_standing 1541 0 96b87e5becef12b0
+content:demo_race 880 2 7ab5e349cfe30427
+content:demo_red_light 887 0 b47965a8781c64f4

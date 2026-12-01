@@ -5,6 +5,7 @@
 // Systems only talk through components and the World's match state. Mode-specific behaviour is
 // delegated to the ModeRules template (modes.cpp).
 
+#include "brain.h"
 #include "modes.h"
 
 #include <algorithm>
@@ -135,6 +136,7 @@ void buildCompetitors(World& w) {
 		brain.rng = Pcg32(w.cfg.seed, 100u + static_cast<uint64_t>(i));
 		brain.decideIn = brain.rng.rangeInt(0, 20);
 		brain.wander = brain.rng.signedUnit() * 0.5f;
+		brain.side = (i % 2 == 0) ? 1.0f : -1.0f;
 		w.brains.add(e, brain);
 
 		Shape shape;
@@ -339,6 +341,11 @@ void steeringSystem(World& w) {
 		in.active = false;
 		const Body& b = w.body(i);
 		const Stats& d = w.stat(i);
+		if (in.hasImpulse) {
+			in.hasImpulse = false;
+			b2Body_ApplyLinearImpulseToCenter(b.id, in.impulse, true);
+		}
+		if (in.coast) continue;
 		b2Vec2 v = b2Body_GetLinearVelocity(b.id);
 		b2Vec2 dv = vsub(in.desired, v);
 		if (side) dv.y = 0.0f; // can only push sideways when gravity rules
@@ -368,8 +375,11 @@ void physicsSystem(World& w) {
 		Entity eb = entityFromBody(b2Shape_GetBody(h.shapeIdB));
 		int ca = competitorOf(ea), cb = competitorOf(eb);
 		if (ca >= 0 && cb >= 0) {
+			// extra: 1 = a was dashing, 2 = b was dashing, 3 = both
+			int dashes = (w.brain(ca).action == Action::Dash ? 1 : 0) | (w.brain(cb).action == Action::Dash ? 2 : 0);
+			if (h.approachSpeed >= 1.2f && w.playing()) onImpact(w, ca, cb, h.normal, h.approachSpeed);
 			if (h.approachSpeed >= 1.5f) {
-				w.emit(EventType::Collision, ca, cb, h.approachSpeed);
+				w.emit(EventType::Collision, ca, cb, h.approachSpeed, dashes);
 				w.contestant(ca).lastHitTick = w.tick;
 				w.contestant(cb).lastHitTick = w.tick;
 			}

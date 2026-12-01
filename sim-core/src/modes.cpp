@@ -1,5 +1,7 @@
 #include "modes.h"
 
+#include "brain.h"
+
 #include <algorithm>
 
 namespace arena::detail {
@@ -32,7 +34,14 @@ public:
 		return pts;
 	}
 
-	void think(World& w, int i) const override { run(w, i, 1.0f); }
+	void think(World& w, int i) const override {
+		if (runManoeuvre(w, i)) return;
+		if (senseRivals(w, i, senseOptions(w, i, true))) {
+			runManoeuvre(w, i);
+			return;
+		}
+		run(w, i, 1.0f, true);
+	}
 
 	void judge(World& w, int i) const override { crossedFinish(w, i); }
 
@@ -60,8 +69,17 @@ public:
 	}
 
 protected:
-	// Head for the finish line, wander a little and sometimes shoulder a nearby rival.
-	static void run(World& w, int i, float speedFactor) {
+	// Sidestep towards the middle of the track.
+	static SenseOptions senseOptions(const World& w, int i, bool allowCharge) {
+		SenseOptions o;
+		o.safeDir = {w.cfg.arena.width * 0.5f - w.body(i).x, 0.0f};
+		o.allowCharge = allowCharge;
+		return o;
+	}
+
+	// Head for the finish line around obstacles and slower rivals, wander a little, and now and
+	// then ram a rival who is close.
+	static void run(World& w, int i, float speedFactor, bool allowCharge) {
 		Brain& a = w.brain(i);
 		const Stats& d = w.stat(i);
 		const Personality& per = a.personality;
@@ -69,14 +87,20 @@ protected:
 		updateWander(a);
 		if (--a.decideIn <= 0) {
 			a.decideIn = 20 + a.rng.rangeInt(0, 20);
-			a.target = a.rng.unit() < per.aggression * 0.35f ? nearestActive(w, i, 2.5f) : -1;
+			a.target = -1;
+			if (a.rng.unit() < per.aggression * 0.5f) {
+				int rival = nearestActive(w, i, 2.2f);
+				if (rival >= 0 && allowCharge && canCharge(w, i)) {
+					startCharge(w, i, rival);
+					runManoeuvre(w, i);
+					return;
+				}
+			}
 		}
 		float speed = d.speed * speedFactor * (1.0f - 0.2f * per.caution);
+		const b2Vec2 fwd = {0.0f, w.finishDir};
 		b2Vec2 desired = {a.wander * 0.45f * speed, w.finishDir * speed};
-		if (a.target >= 0 && w.active(a.target)) {
-			float dx = w.body(a.target).x - me.x;
-			desired.x += clampf(dx, -1.0f, 1.0f) * speed * 0.6f * per.aggression;
-		}
+		desired = vadd(desired, avoidance(w, i, fwd, speed, true));
 		// keep away from side walls
 		if (me.x < 0.8f) desired.x += speed * 0.5f;
 		if (me.x > w.cfg.arena.width - 0.8f) desired.x -= speed * 0.5f;
@@ -122,6 +146,7 @@ public:
 
 	void think(World& w, int i) const override {
 		Brain& a = w.brain(i);
+		const ModeParams& m = w.cfg.mode;
 		if (w.phase == Phase::Green) {
 			if (a.reactIn > 0) {
 				--a.reactIn;
@@ -131,13 +156,28 @@ public:
 				}
 			}
 			a.braking = false;
-			run(w, i, 1.0f);
+			if (runManoeuvre(w, i)) return;
+			// Ramming is only safe early in the green: late, the light may turn mid-dash.
+			const float green = static_cast<float>(w.tick - w.phaseStartTick) * kDt;
+			const bool early = green < m.greenMin * 0.6f;
+			if (senseRivals(w, i, senseOptions(w, i, early))) {
+				runManoeuvre(w, i);
+				return;
+			}
+			// The longer the green lasts, the closer the red: careful ones ease off.
+			float risk = clampf((green - m.greenMin) / (m.greenMax - m.greenMin + 0.01f), 0.0f, 1.0f);
+			run(w, i, 1.0f - a.personality.caution * 0.45f * risk, early);
 			return;
 		}
-		// Red: keeps running until it notices, then brakes hard
+		// Red: keeps going until it notices, then brakes hard. A dash in progress keeps flying.
+		if (a.stun > 0 || a.action == Action::Dash || a.action == Action::Recover) {
+			runManoeuvre(w, i);
+			return;
+		}
+		a.action = Action::Cruise;
 		if (a.reactIn > 0) {
 			--a.reactIn;
-			run(w, i, 1.0f);
+			run(w, i, 1.0f, false);
 			return;
 		}
 		a.braking = true;
@@ -183,17 +223,29 @@ public:
 		return start - (start - m.minPlatformRadius) * k;
 	}
 
+	// Picks a victim, works its way between the victim and the centre (so a hit sends them
+	// outwards), then rams. Keeps off the edge, sidesteps incoming rams and dodges the spinner.
 	void think(World& w, int i) const override {
+		if (runManoeuvre(w, i)) return;
 		Brain& a = w.brain(i);
 		const Stats& d = w.stat(i);
 		const Personality& per = a.personality;
 		const Body& me = w.body(i);
 		const b2Vec2 c = w.platformCenter();
 		const float R = platformRadius(w);
-		b2Vec2 p = {me.x, me.y};
-		float dist = vlen(vsub(p, c));
-		float edgeDanger = clampf((dist / R - 0.55f) / 0.4f, 0.0f, 1.0f);
+		const b2Vec2 p = {me.x, me.y};
+		const b2Vec2 toCenter = vsub(c, p);
+		const float dist = vlen(toCenter);
+		const float edge = dist / R; // 0 centre .. 1 edge
 		updateWander(a);
+
+		SenseOptions opt;
+		opt.safeDir = toCenter;
+		opt.allowCharge = edge < 0.8f;
+		if (senseRivals(w, i, opt)) {
+			runManoeuvre(w, i);
+			return;
+		}
 
 		if (--a.decideIn <= 0 || a.target < 0 || !w.active(a.target)) {
 			a.decideIn = 12 + static_cast<int>(per.reaction * 24.0f) + a.rng.rangeInt(0, 10);
@@ -212,21 +264,43 @@ public:
 			}
 		}
 
-		b2Vec2 dir = {0.0f, 0.0f};
+		const float speed = d.speed;
+		b2Vec2 desired = {0.0f, 0.0f};
+		float strength = 1.4f;
 		if (a.target >= 0) {
 			const Body& t = w.body(a.target);
-			dir = vmul(vnorm({t.x - me.x, t.y - me.y}), 0.4f + per.aggression);
+			const b2Vec2 tp = {t.x, t.y};
+			const b2Vec2 out = vnorm(vsub(tp, c));          // where a hit would send them
+			const b2Vec2 toT = vsub(tp, p);
+			const float dt = vlen(toT);
+			const float lined = dot(vnorm(toT), out);       // 1 = I'm right behind them, centre side
+			const bool canRam = canCharge(w, i) && dt < 2.6f && edge < 0.75f;
+			if (canRam && lined > 0.45f && a.rng.unit() < 0.03f + 0.09f * per.aggression) {
+				startCharge(w, i, a.target);
+				runManoeuvre(w, i);
+				return;
+			}
+			// Get into position: between them and the centre, at ramming distance.
+			const b2Vec2 spot = vsub(tp, vmul(out, 1.3f));
+			const b2Vec2 toSpot = vsub(spot, p);
+			const float arrive = clampf(vlen(toSpot) / 0.8f, 0.3f, 1.0f);
+			desired = vmul(vnorm(toSpot), speed * arrive);
+			// Circle around them rather than through them.
+			if (dt < 1.4f && lined < 0.3f) {
+				b2Vec2 around = sideOf(vnorm(toT), toCenter, a.side);
+				desired = vadd(desired, vmul(around, speed * 0.6f));
+			}
 		}
-		dir = vadd(dir, vmul(vnorm(vsub(c, p)), edgeDanger * (0.5f + per.caution) * 1.5f));
+		// Edge danger: careful ones come back sooner and harder.
+		const float danger = clampf((edge - 0.5f + 0.15f * per.caution) / 0.35f, 0.0f, 1.0f);
+		desired = vadd(desired, vmul(vnorm(toCenter), danger * (0.6f + per.caution) * speed * 1.4f));
+		if (danger > 0.6f) strength = 2.0f;
+		// A little restlessness.
 		b2Vec2 perp = vnorm({-(p.y - c.y), p.x - c.x});
-		dir = vadd(dir, vmul(perp, a.wander * per.chaos * 0.6f));
-		float speed = d.speed;
-		if (a.target >= 0) {
-			const Body& t = w.body(a.target);
-			float dt = vlen({t.x - me.x, t.y - me.y});
-			if (dt < 1.6f) speed *= 1.0f + 0.6f * per.aggression; // charge
-		}
-		w.want(i, vmul(vnorm(dir), speed), 1.4f);
+		desired = vadd(desired, vmul(perp, a.wander * per.chaos * 0.6f));
+		b2Vec2 heading = vnorm(desired);
+		if (vlen(heading) > 0.5f) desired = vadd(desired, avoidance(w, i, heading, speed, false));
+		w.want(i, vclamp(desired, speed * 1.1f), strength);
 	}
 
 	void judge(World& w, int i) const override {
@@ -252,6 +326,14 @@ public:
 		// a long final duel is exciting
 		float duel = static_cast<float>(w.tick - elimTicks[elimTicks.size() - 2]) * kDt;
 		return clampf(duel / 8.0f, 0.0f, 1.0f) * 20.0f;
+	}
+
+private:
+	static b2Vec2 sideOf(b2Vec2 dir, b2Vec2 prefer, float fallback) {
+		b2Vec2 perp = {-dir.y, dir.x};
+		float d = dot(perp, prefer);
+		if (d < -1e-4f || (d <= 1e-4f && fallback < 0.0f)) perp = vmul(perp, -1.0f);
+		return perp;
 	}
 };
 
