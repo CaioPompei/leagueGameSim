@@ -29,7 +29,7 @@ func default_visual() -> Dictionary:
 	return {
 		"title": TITLES[rng.randi_range(0, TITLES.size() - 1)], "subtitle": "",
 		"season": int(Repo.stats.get("season", 1)), "episode": int(Repo.stats.get("episode", 0)) + 1,
-		"music": 0, "bubbles": true, "slowmo": true, "zoom": true, "watermark": true,
+		"music": 0, "bubbles": false, "slowmo": true, "zoom": true, "watermark": true,
 	}
 
 
@@ -98,7 +98,7 @@ func config() -> Dictionary:
 		v.get("title", ""), v.get("subtitle", ""))
 	cfg["season"] = v.get("season", 1)
 	cfg["episode"] = v.get("episode", 1)
-	cfg["bubbles"] = v.get("bubbles", true)
+	cfg["trash_talk"] = v.get("bubbles", false)
 	return cfg
 
 

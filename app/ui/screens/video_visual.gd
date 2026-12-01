@@ -53,7 +53,7 @@ func build() -> void:
 	add_child(_player)
 	_show_music()
 
-	body.add_child(UI.toggle_row("Balões de fala", "", v.get("bubbles", true), func(on): v["bubbles"] = on))
+	body.add_child(UI.toggle_row("Balões de fala", "Desligado por padrão: as reações aparecem no rosto e na voz", v.get("bubbles", false), func(on): v["bubbles"] = on))
 	body.add_child(UI.toggle_row("Câmera lenta nos lances", "Eliminações e chegada a 0,5×", v.get("slowmo", true), func(on): v["slowmo"] = on))
 	body.add_child(UI.toggle_row("Zoom automático", "", v.get("zoom", true), func(on): v["zoom"] = on))
 	body.add_child(UI.toggle_row("Marca d’água", "No grátis ela fica no canto. O Pro remove.", true, func(_on): pass, true, "o Pro remove"))

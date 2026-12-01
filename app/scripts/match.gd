@@ -242,7 +242,8 @@ func _process_events() -> void:
 			SimC.Ev.FROZEN:
 				fx.spawn_freeze(tick, _tick_pos(a), a)
 				view.push_text("CONGELOU!", view.competitor_pos(a), Color("#8fd8ff"), 52, 1.2)
-				view.say(a, "Ah não…", 1.4)
+				if _talk():
+					view.say(a, "Ah não…", 1.4)
 			SimC.Ev.ELIMINATED:
 				var st: PackedFloat32Array = view.curr
 				var frozen := st.size() > a * SimC.STRIDE + SimC.F_FROZEN and st[a * SimC.STRIDE + SimC.F_FROZEN] > 0.5
@@ -260,15 +261,23 @@ func _process_events() -> void:
 				if place <= 3 and sim.get_phase() != SimC.Phase.CELEBRATION:
 					view.push_text("%dº" % place, view.competitor_pos(a), Color("#ffd23f"), 64, 1.2)
 			SimC.Ev.WINNER:
-				view.say(a, "%s venceu!" % comps[a]["name"], 3.5)
+				if _talk():
+					view.say(a, "%s venceu!" % comps[a]["name"], 3.5)
 				var wc := Color(comps[a].get("color", "#FFC531"))
 				fx.spawn_confetti(tick, _tick_pos(a), 120, [wc, wc.lightened(0.35), Color("#FFC531"), Color("#FFF7EE")], 2.4, 1.0, a)
 			SimC.Ev.DASH:
-				# Now and then the attacker says it out loud (speech bubbles can be switched off).
-				if cfg.get("bubbles", true) and float(e["value"]) > 4.0 and tick % 4 == 0 and not view.bubbles.has(a):
+				# Speech bubbles only with trash talk on (off by default: reactions show in faces,
+				# voice and movement; whether any short text stays is still being decided).
+				if _talk() and float(e["value"]) > 4.0 and tick % 4 == 0 and not view.bubbles.has(a):
 					view.say(a, DASH_LINES[tick % DASH_LINES.size()], 1.1)
 			SimC.Ev.LEAD_CHANGE:
-				view.say(a, tr(LEAD_LINES[int(e["tick"]) % LEAD_LINES.size()]), 1.3)
+				if _talk():
+					view.say(a, LEAD_LINES[int(e["tick"]) % LEAD_LINES.size()], 1.3)
+
+
+## Speech bubbles are off unless the match turns trash talk on.
+func _talk() -> bool:
+	return bool(cfg.get("trash_talk", false))
 
 
 ## Position on the event's own tick (no interpolation), so effects spawn at the same spot in the
