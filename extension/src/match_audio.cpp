@@ -5,6 +5,8 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 using namespace godot;
@@ -117,10 +119,20 @@ PackedByteArray MatchAudio::render(const Dictionary& config, const Array& events
 	log.reserve(static_cast<size_t>(events.size()));
 	for (int64_t i = 0; i < events.size(); ++i) log.push_back(to_event(events[i]));
 	last_plan_ = aa::plan_match(parse_info(config), log, static_cast<uint32_t>(frames));
-	const std::vector<int16_t> pcm = aa::render(bank_, last_plan_, frames * aa::kSamplesPerTick, aa::MixSettings(), &last_stats_);
+	const std::vector<int16_t> pcm = aa::render(bank_, last_plan_, frames * aa::kSamplesPerTick, mix_, &last_stats_);
 	out.resize(static_cast<int64_t>(pcm.size() * 2));
 	std::memcpy(out.ptrw(), pcm.data(), pcm.size() * 2);
 	return out;
+}
+
+void MatchAudio::set_mix(const Dictionary& audio) {
+	mix_ = aa::MixSettings();
+	auto vol_db = [](double v) { return static_cast<float>(20.0 * std::log10(std::max(v, 1e-4))); };
+	mix_.music = String(audio.get("music", "default")) != "none";
+	mix_.sfx = static_cast<bool>(audio.get("eventSounds", true));
+	// 0.7 is the presets' reference music volume: it maps to the default 6 dB under the effects.
+	mix_.music_db += vol_db(static_cast<double>(audio.get("musicVolume", 0.7)) / 0.7);
+	mix_.sfx_db = vol_db(static_cast<double>(audio.get("eventVolume", 1.0)));
 }
 
 Dictionary MatchAudio::get_last_stats() const {
@@ -201,6 +213,7 @@ void MatchAudio::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_bank_loaded"), &MatchAudio::is_bank_loaded);
 	ClassDB::bind_method(D_METHOD("render", "config", "events", "frames"), &MatchAudio::render);
 	ClassDB::bind_method(D_METHOD("get_last_stats"), &MatchAudio::get_last_stats);
+	ClassDB::bind_method(D_METHOD("set_mix", "audio"), &MatchAudio::set_mix);
 	ClassDB::bind_method(D_METHOD("get_last_plan"), &MatchAudio::get_last_plan);
 	ClassDB::bind_method(D_METHOD("begin_live", "config"), &MatchAudio::begin_live);
 	ClassDB::bind_method(D_METHOD("feed_live", "events", "tick"), &MatchAudio::feed_live);

@@ -34,6 +34,9 @@ public:
 	// competitors, arena.obstacles), `events` the full log from ArenaSim.get_events_since(0).
 	PackedByteArray render(const Dictionary& config, const Array& events, int64_t frames);
 	Dictionary get_last_stats() const;
+	// Mix options from the video preset's "audio" block: {music: "default"|"none", musicVolume,
+	// eventSounds, eventVolume} (volumes linear, 1 = default level). Applies to the next render().
+	void set_mix(const Dictionary& audio);
 	// The plan render() used, as {cues: [...], music: [...], ducks: [...], music_origin: int}.
 	Dictionary get_last_plan() const;
 
@@ -60,6 +63,7 @@ private:
 	bool bank_loaded_ = false;
 	arena_audio::Plan last_plan_;
 	arena_audio::MixStats last_stats_;
+	arena_audio::MixSettings mix_;
 	std::unique_ptr<arena_audio::Planner> live_;
 	String error_;
 };

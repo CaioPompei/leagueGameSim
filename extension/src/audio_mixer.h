@@ -43,6 +43,9 @@ private:
 
 struct MixSettings {
 	float music_db = -6.0f;      // music sits 6 dB under the effects
+	float sfx_db = 0.0f;         // effects level (video preset "eventVolume")
+	bool music = true;           // video preset "music": "none" turns it off
+	bool sfx = true;             // video preset "eventSounds"
 	float target_lufs = -14.0f;  // integrated loudness of the finished track
 	float ceiling_db = -1.0f;    // sample peak ceiling of the limiter
 	float max_gain_db = 18.0f;   // loudness gain is never larger than this

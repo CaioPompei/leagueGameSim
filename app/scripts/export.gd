@@ -164,6 +164,9 @@ func _render_audio() -> void:
 	if not mixer.load_bank("res://audio/bank.json"):
 		audio_info["error"] = mixer.get_last_error()
 		return
+	var preset: Variant = cfg.get("video_preset", {})
+	if preset is Dictionary and preset.get("audio") is Dictionary:
+		mixer.set_mix(preset["audio"])
 	audio_pcm = mixer.render(cfg, events, total_frames)
 	audio_info = mixer.get_last_stats()
 	audio_info["ok"] = audio_pcm.size() == total_frames * (AUDIO_RATE / FPS) * AUDIO_CHANNELS * 2

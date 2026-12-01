@@ -169,6 +169,8 @@ func _advance(delta: float) -> void:
 func skip_to_end() -> void:
 	if sim == null or not sim.is_ready():
 		return
+	if sound:
+		sound.stop()  # don't fire every skipped cue at once
 	var guard := 0
 	while not sim.is_done() and guard < 60 * 300:
 		sim.step(1)

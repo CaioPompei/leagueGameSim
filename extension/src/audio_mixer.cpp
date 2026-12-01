@@ -205,6 +205,8 @@ std::vector<int16_t> render(const Bank& bank, const Plan& plan, int64_t frames, 
 
 	// ---- effects: each cue starts exactly at tick * 800
 	for (const Cue& c : plan.cues) {
+		if (!st.sfx && c.group.rfind("jingle", 0) != 0) continue;
+		if (!st.music && c.group.rfind("jingle", 0) == 0) continue;
 		const Clip* clip = bank.get(c.group, c.seed);
 		if (!clip) {
 			if (!c.voice) ++s.cues_missing;
@@ -213,7 +215,7 @@ std::vector<int16_t> render(const Bank& bank, const Plan& plan, int64_t frames, 
 		const int64_t start = static_cast<int64_t>(c.tick) * kSamplesPerTick;
 		if (start >= frames) continue;
 		++s.cues_played;
-		const float g = db_to_gain(c.gain_db);
+		const float g = db_to_gain(c.gain_db + (c.group.rfind("jingle", 0) == 0 ? st.music_db + 6.0f : st.sfx_db));
 		const float ang = (std::clamp(c.pan, -1.0f, 1.0f) + 1.0f) * static_cast<float>(kPi) / 4.0f;
 		const float gl = g * std::cos(ang) * static_cast<float>(kSqrt2);
 		const float gr = g * std::sin(ang) * static_cast<float>(kSqrt2);
@@ -248,7 +250,7 @@ std::vector<int16_t> render(const Bank& bank, const Plan& plan, int64_t frames, 
 		std::stable_sort(r.cues.begin(), r.cues.end(), [](const MusicCue& a, const MusicCue& b) { return a.sample < b.sample; });
 	}
 	const float music_gain = db_to_gain(st.music_db);
-	for (int l = LAYER_PRE; l <= LAYER_CLIMAX; ++l) {
+	for (int l = LAYER_PRE; l <= LAYER_CLIMAX && st.music; ++l) {
 		const Clip* stem = bank.get(layer_group(l), 0);
 		if (!stem || stem->frames() == 0) continue;
 		const int64_t origin = l == LAYER_PRE ? 0 : plan.music_origin;
