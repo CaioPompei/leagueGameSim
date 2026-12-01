@@ -190,8 +190,22 @@ static func _load_streams() -> void:
 			if s == null:
 				continue
 			if String(group).begins_with("music_"):
-				s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				s.loop_begin = 0
-				s.loop_end = int(round(s.get_length() * s.mix_rate))
+				set_whole_loop(s)
 			list.append(s)
 		_streams[group] = list
+
+
+## Loops the whole clip. Godot's WAV mixer plays loop_end itself before wrapping, so it must be
+## the last frame, not the frame count: one past the end reads beyond the sample data. Desktop
+## allocators hide that; Android's (Scudo) puts a guard page right after big buffers, and the app
+## crashed the first time a music layer looped, a few seconds into the match.
+static func set_whole_loop(s: AudioStreamWAV) -> void:
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_begin = 0
+	s.loop_end = maxi(_frame_count(s) - 1, 0)
+
+
+## Frames of PCM in a WAV stream (8 or 16 bit, mono or stereo), from the data size.
+static func _frame_count(s: AudioStreamWAV) -> int:
+	var bytes_per_sample := 1 if s.format == AudioStreamWAV.FORMAT_8_BITS else 2
+	return s.data.size() / (bytes_per_sample * (2 if s.stereo else 1))
