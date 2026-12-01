@@ -224,7 +224,9 @@ func _process_events() -> void:
 				view.hit_until[a] = view.time + 0.5
 				view.hit_until[b] = view.time + 0.5
 				var at := (_tick_pos(a) + _tick_pos(b)) * 0.5
-				if v > 3.5:
+				if int(e["extra"]) != 0 and v > 0.8:
+					fx.spawn_impact(tick, at, 1.0 + clampf((v - 3.5) / 5.0, 0.0, 0.5), a * 31 + b)  # a dash landed
+				elif v > 3.5:
 					fx.spawn_impact(tick, at, (v - 3.5) / 4.0, a * 31 + b)
 				elif v > 1.5:
 					fx.spawn_sparks(tick, at, a * 31 + b)
@@ -266,6 +268,10 @@ func _process_events() -> void:
 				var wc := Color(comps[a].get("color", "#FFC531"))
 				fx.spawn_confetti(tick, _tick_pos(a), 120, [wc, wc.lightened(0.35), Color("#FFC531"), Color("#FFF7EE")], 2.4, 1.0, a)
 			SimC.Ev.DASH:
+				var dir := Vector2(view.curr[a * SimC.STRIDE + SimC.F_VX], view.curr[a * SimC.STRIDE + SimC.F_VY])
+				if b >= 0:
+					dir = _tick_pos(b) - _tick_pos(a)
+				fx.spawn_dash(tick, _tick_pos(a), dir, Color(comps[a].get("color", "#888888")), a)
 				# Speech bubbles only with trash talk on (off by default: reactions show in faces,
 				# voice and movement; whether any short text stays is still being decided).
 				if _talk() and float(e["value"]) > 4.0 and tick % 4 == 0 and not view.bubbles.has(a):

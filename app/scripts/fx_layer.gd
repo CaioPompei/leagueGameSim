@@ -14,7 +14,7 @@ extends Node2D
 ## Usage: add as a child of ArenaView (it draws on top, in the view's pixel space), call spawn_*()
 ## from the sim events and set_clock() every frame with the displayed time in ticks.
 
-enum Kind { POOF, IMPACT, SPARKS, RING, FREEZE, CONFETTI }
+enum Kind { POOF, IMPACT, SPARKS, RING, FREEZE, CONFETTI, DASH }
 
 const TPS := 60.0
 const INK := Color("#241133")
@@ -80,18 +80,28 @@ func spawn_poof(tick: int, pos_m: Vector2, color: Color, seed_salt := 0) -> void
 	_add(Kind.POOF, tick, 0.38, pos_m, color, 1.0, parts)
 
 
-## Star burst + shake on a strong hit (strength 0..1 scales it).
+## Star burst + shake on a strong hit (strength 0..1 scales it; up to 1.5 for a landed dash).
 func spawn_impact(tick: int, pos_m: Vector2, strength: float, seed_salt := 0) -> void:
 	var rng := _rng(tick, Kind.IMPACT, seed_salt)
 	var parts: Array = []
 	for i in range(6):
 		parts.append({"dir": Vector2.from_angle(rng.randf_range(0.0, TAU)), "speed": rng.randf_range(300.0, 600.0)})
-	_add(Kind.IMPACT, tick, 0.3, pos_m, STAR, lerpf(0.8, 1.25, clampf(strength, 0.0, 1.0)), parts)
+	_add(Kind.IMPACT, tick, 0.3, pos_m, STAR, lerpf(0.8, 1.25, clampf(strength, 0.0, 1.5)), parts)
 	if tick - _last_shake_tick >= SHAKE_MIN_GAP:
 		_last_shake_tick = tick
 		shakes.append({"tick": tick, "amp": SHAKE_PX * lerpf(0.6, 1.0, clampf(strength, 0.0, 1.0))})
 		if shakes.size() > 8:
 			shakes.pop_front()
+
+
+## Speed lines trailing a competitor that launches a dash (260 ms). `dir` is the dash direction.
+func spawn_dash(tick: int, pos_m: Vector2, dir: Vector2, color: Color, seed_salt := 0) -> void:
+	var rng := _rng(tick, Kind.DASH, seed_salt)
+	var parts: Array = []
+	for i in range(5):
+		parts.append({"off": rng.randf_range(-0.6, 0.6), "len": rng.randf_range(0.7, 1.2), "lag": rng.randf_range(0.0, 0.25)})
+	_add(Kind.DASH, tick, 0.26, pos_m, color, 1.0, parts)
+	effects[-1]["dir"] = dir.normalized() if dir.length() > 0.001 else Vector2.UP
 
 
 ## Three sparks on a light hit (200 ms).
@@ -160,6 +170,7 @@ func _draw() -> void:
 			Kind.RING: _draw_ring(e, p, k, px)
 			Kind.FREEZE: _draw_freeze(e, p, age, k, px)
 			Kind.CONFETTI: _draw_confetti(e, p, age, k, px)
+			Kind.DASH: _draw_dash(e, p, k, px)
 
 
 static func _out_cubic(x: float) -> float:
@@ -190,7 +201,7 @@ func _draw_poof(e: Dictionary, p: Vector2, age: float, k: float, px: float) -> v
 func _draw_impact(e: Dictionary, p: Vector2, age: float, k: float, px: float) -> void:
 	var s: float = e["scale"]
 	var pop := minf(age / 0.08, 1.0)
-	var size := 46.0 * px * s * (pop * 1.1 if age < 0.08 else 1.1 - 0.1 * (age - 0.08) / 0.22)
+	var size := 62.0 * px * s * (pop * 1.1 if age < 0.08 else 1.1 - 0.1 * (age - 0.08) / 0.22)
 	var a := 1.0 - maxf(0.0, (age - 0.14) / 0.16)
 	_star(p, size + 5.0 * px, 8, 0.2, Color(INK, a), 0.45)
 	_star(p, size, 8, 0.2, Color(STAR, a), 0.45)
@@ -199,6 +210,20 @@ func _draw_impact(e: Dictionary, p: Vector2, age: float, k: float, px: float) ->
 		var d: float = _drift(part["speed"], 6.0, age) * px
 		var c: Vector2 = p + part["dir"] * (size * 0.6 + d)
 		draw_line(c, c + part["dir"] * 14.0 * px * (1.0 - k), Color(INK, a), 4.0 * px)
+
+
+func _draw_dash(e: Dictionary, p: Vector2, k: float, px: float) -> void:
+	var d: Vector2 = e["dir"]
+	var side := Vector2(-d.y, d.x)
+	var col: Color = (e["color"] as Color).lerp(Color.WHITE, 0.4)
+	for part in e["parts"]:
+		var a := clampf(1.0 - k - part["lag"], 0.0, 1.0)
+		if a <= 0.0:
+			continue
+		var start: Vector2 = p - d * 50.0 * px + side * part["off"] * 40.0 * px
+		var end: Vector2 = start - d * 140.0 * px * part["len"] * (0.4 + 0.6 * a)
+		draw_line(start, end, Color(INK, a * 0.8), 13.0 * px)
+		draw_line(start, end, Color(col, a), 8.0 * px)
 
 
 func _draw_sparks(e: Dictionary, p: Vector2, age: float, k: float, px: float) -> void:
