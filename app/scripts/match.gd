@@ -15,6 +15,18 @@ signal finished(ranking: PackedInt32Array)
 
 const HIT_WORDS := ["POW!", "BAM!", "TUM!", "PLOFT!"]
 
+## Opening hook (see _hook_question): one open question in the phase sticker during the countdown,
+## answered only by the winner, so whoever scrolls past knows at once what to watch for. "JÁ!" is
+## small, short and sits above the arena's middle, so the first moves and hits are not covered.
+const HOOK_QUESTIONS := {
+	"race": "Quem chega primeiro?",
+	"last_standing": "Quem fica de pé?",
+	"red_light": "Quem chega sem congelar?",
+}
+const GO_FLASH_SECONDS := 0.4
+const COUNT_FONT := 240
+const GO_FONT := 130
+
 var sim: RefCounted
 var cfg: Dictionary
 var view: ArenaView
@@ -211,7 +223,7 @@ func _process_events() -> void:
 			SimC.Ev.PHASE_CHANGE:
 				var p := int(e["extra"])
 				if p == SimC.Phase.RUNNING or p == SimC.Phase.GREEN:
-					go_flash = 0.7
+					go_flash = GO_FLASH_SECONDS
 				if p == SimC.Phase.RUNNING or (p == SimC.Phase.GREEN and not go_done):
 					go_done = true
 					fx.spawn_confetti(tick, _arena_center(), 40, FxLayer.CONFETTI_COLORS, 1.4, 0.8)
@@ -297,6 +309,21 @@ func _process_events() -> void:
 			SimC.Ev.MOURN:
 				view.emote(a, "tear", 0.9)
 
+
+func _hook_question() -> String:
+	return tr(HOOK_QUESTIONS.get(String(cfg["mode"]["kind"]), "Quem vence?"))
+
+
+## The countdown number fills the middle of the arena; "JÁ!" is smaller and sits in its top part.
+func _set_big(text: String, go: bool) -> void:
+	big_label.text = text
+	big_label.label_settings.font_size = GO_FONT if go else COUNT_FONT
+	big_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP if go else VERTICAL_ALIGNMENT_CENTER
+	# Top-aligned, the label starts just inside the arena's top edge.
+	big_label.offset_top = maxf(HEADER_H + top_inset, arena_holder.position.y + 24.0) if go else HEADER_H + top_inset
+	big_label.visible = true
+
+
 ## Position on the event's own tick (no interpolation), so effects spawn at the same spot in the
 ## preview and in the video.
 func _tick_pos(i: int) -> Vector2:
@@ -321,7 +348,7 @@ func _refresh_overlay() -> void:
 	var elapsed := float(sim.get_tick()) / SimC.TICKS_PER_SECOND - float(cfg["mode"].get("countdown", 2.0))
 	match phase:
 		SimC.Phase.COUNTDOWN:
-			text = "Preparar…"
+			text = _hook_question()
 			bg = RB.ALGODAO
 		SimC.Phase.GREEN:
 			text = "Sinal verde: corre!"
@@ -349,11 +376,9 @@ func _refresh_overlay() -> void:
 	sb.bg_color = bg
 
 	if phase == SimC.Phase.COUNTDOWN:
-		big_label.text = str(int(ceil(left)))
-		big_label.visible = true
+		_set_big(str(int(ceil(left))), false)
 	elif go_flash > 0.0:
-		big_label.text = "JÁ!"
-		big_label.visible = true
+		_set_big("JÁ!", true)
 	else:
 		big_label.visible = false
 

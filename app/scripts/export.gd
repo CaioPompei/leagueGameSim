@@ -20,6 +20,11 @@ const H := 1920
 const FPS := 60
 const BITRATE := 12_000_000
 const TAIL_SECONDS := 2.5    # keeps the winner and the results card on screen after the match
+## The video opens this long before "JÁ!": the rest of the countdown (everyone holding still) is
+## simulated but not recorded, so there is movement within the first second. Short-video viewers
+## decide in the first 1-3 s; motion onset captures attention, a still frame does not.
+const OPENING_LEAD_SECONDS := 1.0
+const AUDIO_FADE_IN_SECONDS := 0.08  # avoids a click where the cut lands in the pre-start bed
 const BENCH_SECONDS := 60.0
 const MAX_SECONDS := 300.0
 const UI_REFRESH_MSEC := 250
@@ -53,6 +58,7 @@ var audio_path := ""            # raw PCM handed to ffmpeg on desktop
 
 var total_frames := 0
 var match_frames := 0
+var skip_frames := 0            # countdown ticks simulated before the first recorded frame
 var frame := 0
 var running := false
 var cancelled := false
@@ -121,6 +127,8 @@ func _start() -> void:
 	match_node.export_mode = true
 	match_node.cfg = cfg
 	viewport.add_child(match_node)
+	for i in skip_frames:  # the countdown before the opening: simulated, not recorded
+		match_node.advance_frame(SimC.DT)
 	preview.texture = viewport.get_texture()
 
 	title_label.text = tr("Benchmark: rendering 60 s of video") if benchmark else tr("Rendering video")
@@ -145,10 +153,21 @@ func _count_frames() -> void:
 		sim.step(600)
 	match_frames = sim.get_tick() + 1  # frame 0 is the initial state
 	events = sim.get_events_since(0)
+	skip_frames = maxi(0, _go_tick() - int(round(OPENING_LEAD_SECONDS * FPS)))
 	if benchmark:
 		total_frames = int(BENCH_SECONDS * FPS)
 	else:
-		total_frames = mini(match_frames + int(TAIL_SECONDS * FPS), limit)
+		total_frames = mini(match_frames - skip_frames + int(TAIL_SECONDS * FPS), limit)
+
+
+## Tick of the start signal ("JÁ!"): the first phase change to running (or to green light).
+func _go_tick() -> int:
+	for e in events:
+		if int(e["type"]) == SimC.Ev.PHASE_CHANGE:
+			var p := int(e["extra"])
+			if p == SimC.Phase.RUNNING or p == SimC.Phase.GREEN:
+				return int(e["tick"])
+	return 0
 
 
 ## Mixes the soundtrack for exactly total_frames frames. Without the extension's MatchAudio or the
@@ -167,10 +186,24 @@ func _render_audio() -> void:
 	var preset: Variant = cfg.get("video_preset", {})
 	if preset is Dictionary and preset.get("audio") is Dictionary:
 		mixer.set_mix(preset["audio"])
-	audio_pcm = mixer.render(cfg, events, total_frames)
+	# Mixed from tick 0 like the match, then the skipped countdown is cut off the front.
+	audio_pcm = mixer.render(cfg, events, total_frames + skip_frames)
+	var frame_bytes := (AUDIO_RATE / FPS) * AUDIO_CHANNELS * 2
+	if skip_frames > 0 and audio_pcm.size() > skip_frames * frame_bytes:
+		audio_pcm = audio_pcm.slice(skip_frames * frame_bytes)
+		_fade_in(audio_pcm, int(AUDIO_FADE_IN_SECONDS * AUDIO_RATE))
 	audio_info = mixer.get_last_stats()
 	audio_info["ok"] = audio_pcm.size() == total_frames * (AUDIO_RATE / FPS) * AUDIO_CHANNELS * 2
 	audio_info["mix_ms"] = snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.1)
+
+
+## Linear fade over the first `samples` stereo s16 samples, in place.
+static func _fade_in(pcm: PackedByteArray, samples: int) -> void:
+	for i in mini(samples, pcm.size() / (AUDIO_CHANNELS * 2)):
+		var g := float(i) / samples
+		for c in AUDIO_CHANNELS:
+			var at := (i * AUDIO_CHANNELS + c) * 2
+			pcm.encode_s16(at, int(pcm.decode_s16(at) * g))
 
 
 func _enter_fast_loop() -> void:
@@ -296,6 +329,7 @@ func _finish(error: String) -> void:
 		"width": W, "height": H, "fps": FPS, "bitrate": BITRATE,
 		"frames": frame,
 		"match_frames": match_frames,
+		"skipped_frames": skip_frames,
 		"video_seconds": snappedf(video_s, 0.01),
 		"wall_seconds": snappedf(wall_s, 0.01),
 		"realtime_factor": snappedf(video_s / maxf(wall_s, 0.001), 0.01),
