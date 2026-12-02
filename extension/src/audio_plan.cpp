@@ -192,9 +192,16 @@ void Planner::feed(const Event& e) {
 	}
 	case EventType::Collision: {
 		const float v = e.value;
-		const bool charged = e.extra != 0; // somebody dashed into it
-		const int victim = e.extra == 1 ? e.b : e.extra == 2 ? a : -1;
-		if (charged && v >= kLightMin) {
+		const int dashBits = e.extra & 3;
+		const bool charged = dashBits != 0;       // somebody dashed into it
+		const bool shoved = (e.extra & 12) != 0;  // a shoulder check landed
+		const int victim = dashBits == 1 ? e.b : dashBits == 2 ? a : -1;
+		if (shoved && !charged && v >= kLightMin) {
+			if ((any_heavy_ && t - last_heavy_ < kLightGap) || !impact_allowed(t, kImpactBudget + 1)) break;
+			any_heavy_ = true;
+			last_heavy_ = t;
+			cue(t, "hit_heavy", -6.0f + 3.0f * clamp01((v - kLightMin) / 4.0f), 0.06f, 203, a);
+		} else if (charged && v >= kLightMin) {
 			// A dash that lands: always heard (unless two land on the same few ticks).
 			if (any_heavy_ && t - last_heavy_ < 4) break;
 			if (!impact_allowed(t, kImpactBudget + 2)) break;
@@ -225,6 +232,25 @@ void Planner::feed(const Event& e) {
 		voice(t, a, "taunt", Mood::Angry);
 		break;
 	}
+	case EventType::Shove: {
+		if (any_dash_ && t - last_dash_ < kDashGap / 2) break;
+		any_dash_ = true;
+		last_dash_ = t;
+		cue(t, "whoosh", -15.0f, 0.1f, 221, a);
+		break;
+	}
+	case EventType::Block: {
+		// The dasher bounces off someone who stood firm: a solid thud and a yelp from the dasher.
+		if (!impact_allowed(t, kImpactBudget + 2)) break;
+		any_heavy_ = true;
+		last_heavy_ = t;
+		cue(t, "wall", -4.0f, 0.04f, 204, a);
+		voice(t, e.b, "hurt", Mood::Scared);
+		break;
+	}
+	case EventType::Feint:
+		voice(t, a, "taunt", Mood::Happy);
+		break;
 	case EventType::Bump: {
 		const float v = e.value;
 		if (v < kBumpMin || (any_bump_ && t - last_bump_ < kBumpGap) || !impact_allowed(t, kImpactBudget)) break;

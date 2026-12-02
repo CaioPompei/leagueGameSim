@@ -375,8 +375,9 @@ void physicsSystem(World& w) {
 		Entity eb = entityFromBody(b2Shape_GetBody(h.shapeIdB));
 		int ca = competitorOf(ea), cb = competitorOf(eb);
 		if (ca >= 0 && cb >= 0) {
-			// extra: 1 = a was dashing, 2 = b was dashing, 3 = both
-			int dashes = (w.brain(ca).action == Action::Dash ? 1 : 0) | (w.brain(cb).action == Action::Dash ? 2 : 0);
+			// extra bits: 1 = a was dashing, 2 = b was dashing, 4 = a was shoving, 8 = b was shoving
+			int dashes = (w.brain(ca).action == Action::Dash ? 1 : 0) | (w.brain(cb).action == Action::Dash ? 2 : 0) |
+			             (lunging(w.brain(ca)) ? 4 : 0) | (lunging(w.brain(cb)) ? 8 : 0);
 			if (h.approachSpeed >= 1.2f && w.playing()) onImpact(w, ca, cb, h.normal, h.approachSpeed);
 			if (h.approachSpeed >= 1.5f) {
 				w.emit(EventType::Collision, ca, cb, h.approachSpeed, dashes);

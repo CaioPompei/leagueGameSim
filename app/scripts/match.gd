@@ -224,8 +224,11 @@ func _process_events() -> void:
 				view.hit_until[a] = view.time + 0.5
 				view.hit_until[b] = view.time + 0.5
 				var at := (_tick_pos(a) + _tick_pos(b)) * 0.5
-				if int(e["extra"]) != 0 and v > 0.8:
+				var ex := int(e["extra"])
+				if ex & 3 != 0 and v > 0.8:
 					fx.spawn_impact(tick, at, 1.0 + clampf((v - 3.5) / 5.0, 0.0, 0.5), a * 31 + b)  # a dash landed
+				elif ex & 12 != 0 and v > 0.8:
+					fx.spawn_impact(tick, at, 0.45 + clampf((v - 2.0) / 6.0, 0.0, 0.35), a * 31 + b)  # a shove landed
 				elif v > 3.5:
 					fx.spawn_impact(tick, at, (v - 3.5) / 4.0, a * 31 + b)
 				elif v > 1.5:
@@ -276,6 +279,15 @@ func _process_events() -> void:
 				# voice and movement; whether any short text stays is still being decided).
 				if _talk() and float(e["value"]) > 4.0 and tick % 4 == 0 and not view.bubbles.has(a):
 					view.say(a, DASH_LINES[tick % DASH_LINES.size()], 1.1)
+			SimC.Ev.SHOVE:
+				var sdir := _tick_pos(b) - _tick_pos(a) if b >= 0 else Vector2.UP
+				fx.spawn_dash(tick, _tick_pos(a), sdir, Color(comps[a].get("color", "#888888")).lightened(0.3), a)
+			SimC.Ev.BLOCK:
+				view.hit_until[a] = view.time + 0.5
+				fx.spawn_ring(tick, _tick_pos(a), Color("#FFC531"), 1.2, 0.35)
+				view.push_text("FIRME!", view.competitor_pos(a), Color("#FFC531"), 50, 0.9)
+			SimC.Ev.FEINT:
+				view.push_text("FINTA!", view.competitor_pos(a), Color("#8fd8ff"), 40, 0.7)
 			SimC.Ev.LEAD_CHANGE:
 				if _talk():
 					view.say(a, LEAD_LINES[int(e["tick"]) % LEAD_LINES.size()], 1.3)

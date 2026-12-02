@@ -42,6 +42,33 @@ void startCharge(World& w, int i, int target) {
 	a.actionTicks = secondsToTicks(0.45f + 0.25f * a.personality.reaction); // a visible run-up
 	a.dashTarget = target;
 	a.pushTicks = 0;
+	// Chaotic ones sometimes bluff: the rival flinches, the dash never comes.
+	a.feint = a.rng.unit() < 0.35f * a.personality.chaos;
+}
+
+bool canShove(const World& w, int i) {
+	const Brain& a = w.brains.get(w.competitor(i));
+	return a.shoveCooldown <= 0 && a.action == Action::Cruise && a.stun <= 0;
+}
+
+// Lean back for a few ticks, then lunge: from a standstill against a rival there is no hit at all,
+// so the gap it opens is what turns a lean into a knock.
+constexpr int kShoveLeanBack = 7;  // ticks backing off before it
+
+void startShove(World& w, int i, int target) {
+	Brain& a = w.brain(i);
+	a.action = Action::Shove;
+	a.actionTicks = kShoveLunge + kShoveLeanBack;
+	a.shoveTarget = target;
+	a.pushTicks = 0;
+	a.shoveCooldown = secondsToTicks(0.9f + 0.9f * (1.0f - a.personality.aggression)) + a.rng.rangeInt(0, 20);
+}
+
+void startBrace(World& w, int i, int ticks) {
+	Brain& a = w.brain(i);
+	a.action = Action::Brace;
+	a.actionTicks = ticks;
+	a.pushTicks = 0;
 }
 
 void startDodge(World& w, int i, b2Vec2 dir, int ticks) {
@@ -55,6 +82,7 @@ void startDodge(World& w, int i, b2Vec2 dir, int ticks) {
 bool runManoeuvre(World& w, int i) {
 	Brain& a = w.brain(i);
 	if (a.cooldown > 0) --a.cooldown;
+	if (a.shoveCooldown > 0) --a.shoveCooldown;
 	if (a.stun > 0) {
 		--a.stun;
 		if (a.action == Action::Windup) a.action = Action::Cruise; // knocked out of it
@@ -74,6 +102,15 @@ bool runManoeuvre(World& w, int i) {
 		b2Vec2 me = pos(w, i), them = pos(w, a.dashTarget);
 		b2Vec2 dir = vnorm(vsub(them, me));
 		if (--a.actionTicks > 0) {
+			if (a.feint && a.actionTicks == secondsToTicks(0.2f)) {
+				// Bluff called off: slip sideways instead, and be ready again soon.
+				w.emit(EventType::Feint, i, a.dashTarget);
+				a.feint = false;
+				a.cooldown = 30 + a.rng.rangeInt(0, 20);
+				startDodge(w, i, sideOf(dir, {-dir.y, dir.x}, a.side), 12);
+				w.want(i, vmul(a.dodgeDir, st.speed * 1.4f), 2.2f);
+				return true;
+			}
 			w.want(i, vmul(dir, -0.35f * st.speed), 1.2f); // backs off slowly, eyes on the target
 			return true;
 		}
@@ -115,6 +152,41 @@ bool runManoeuvre(World& w, int i) {
 		if (--a.actionTicks <= 0) a.action = Action::Cruise;
 		return true;
 	}
+
+	case Action::Shove: {
+		if (a.shoveTarget < 0 || !w.active(a.shoveTarget)) {
+			a.action = Action::Cruise;
+			return false;
+		}
+		const b2Vec2 dir = vnorm(vsub(pos(w, a.shoveTarget), pos(w, i)));
+		--a.actionTicks;
+		if (a.actionTicks > kShoveLunge) {
+			w.want(i, vmul(dir, -0.9f * st.speed), 2.5f); // lean back
+			return true;
+		}
+		if (a.actionTicks == kShoveLunge) {
+			const float lunge = st.speed * (0.95f + 0.3f * per.aggression);
+			const Body& b = w.body(i);
+			Intent& in = w.intent(i);
+			in.hasImpulse = true;
+			in.impulse = vmul(vsub(vmul(dir, lunge), vel(w, i)), b.mass);
+			w.coast(i);
+			w.emit(EventType::Shove, i, a.shoveTarget, lunge);
+			return true;
+		}
+		w.coast(i);
+		if (a.actionTicks <= 0) {
+			a.action = Action::Recover;
+			a.actionTicks = 4;
+		}
+		return true;
+	}
+
+	case Action::Brace: {
+		w.want(i, {0.0f, 0.0f}, 4.0f); // feet planted
+		if (--a.actionTicks <= 0) a.action = Action::Cruise;
+		return true;
+	}
 	}
 	return false;
 }
@@ -145,7 +217,7 @@ bool senseRivals(World& w, int i, const SenseOptions& opt) {
 		if (a.threat != threat) {
 			a.threat = threat;
 			// Noticing and reacting in time depends on the personality.
-			float chance = 0.15f + 0.45f * per.caution + 0.35f * (1.0f - per.reaction) - 0.15f * per.aggression;
+			float chance = 0.25f + 0.40f * per.caution + 0.35f * (1.0f - per.reaction);
 			a.dodgeIn = a.rng.unit() < chance ? 1 + static_cast<int>(per.reaction * 10.0f) : -1;
 		}
 		if (a.dodgeIn > 0) {
@@ -153,6 +225,12 @@ bool senseRivals(World& w, int i, const SenseOptions& opt) {
 		} else if (a.dodgeIn == 0) {
 			a.dodgeIn = -1;
 			const Brain& bt = w.brains.get(w.competitor(threat));
+			// The bold stand their ground and let the dasher bounce off; the rest get out of the way.
+			const float bold = 0.15f + 0.45f * per.aggression + 0.25f * (1.0f - per.caution);
+			if (opt.allowBrace && a.rng.unit() < bold) {
+				startBrace(w, i, bt.action == Action::Dash ? 22 : bt.actionTicks + 22);
+				return true;
+			}
 			b2Vec2 heading = bt.action == Action::Dash ? bt.dashDir : vnorm(vsub(me, pos(w, threat)));
 			startDodge(w, i, sideOf(heading, opt.safeDir, a.side), 14);
 			return true;
@@ -176,17 +254,35 @@ bool senseRivals(World& w, int i, const SenseOptions& opt) {
 	if (touching < 0) {
 		a.pushWith = -1;
 		a.pushTicks = 0;
+		// 3. A rival right next to me: now and then a shoulder check, without waiting to touch.
+		if (opt.allowShove && canShove(w, i)) {
+			int close = -1;
+			float bestGap = 0.55f;
+			for (int j = 0; j < w.count(); ++j) {
+				if (!rivals(w, i, j) || !w.active(j)) continue;
+				float gap = vlen(vsub(pos(w, j), me)) - w.sizeOf(i) - w.sizeOf(j);
+				if (gap < bestGap) {
+					bestGap = gap;
+					close = j;
+				}
+			}
+			if (close >= 0 && a.rng.unit() < (0.01f + 0.035f * per.aggression) * opt.shoveRate) {
+				startShove(w, i, close);
+				return true;
+			}
+		}
 		return false;
 	}
 	if (touching != a.pushWith) {
 		a.pushWith = touching;
 		a.pushTicks = 0;
 	}
-	if (++a.pushTicks < 18 + static_cast<int>(per.caution * 18.0f)) return false;
+	if (++a.pushTicks < 6 + static_cast<int>(per.caution * 10.0f)) return false;
 	a.pushTicks = 0;
-	if (opt.allowCharge && rivals(w, i, touching) && canCharge(w, i) &&
-	    a.rng.unit() < 0.25f + 0.65f * per.aggression) {
-		startCharge(w, i, touching);
+	// Leaning gets nowhere: knock them off, or slip away.
+	if (opt.allowShove && rivals(w, i, touching) && a.shoveCooldown <= 0 &&
+	    a.rng.unit() < 0.35f + 0.6f * per.aggression) {
+		startShove(w, i, touching);
 		return true;
 	}
 	if (!opt.allowDodge) return false;
@@ -264,10 +360,27 @@ void onImpact(World& w, int ia, int ib, b2Vec2 n, float speed) {
 	Body& bb = w.body(ib);
 	const bool dashA = A.action == Action::Dash;
 	const bool dashB = B.action == Action::Dash;
-	// Every real hit pops both bodies apart; a dash hits much harder.
+	const bool shoveA = lunging(A);
+	const bool shoveB = lunging(B);
+	const bool braceA = A.action == Action::Brace;
+	const bool braceB = B.action == Action::Brace;
+	// Every real hit pops both bodies apart; a dash hits much harder, a shove a bit.
 	const float pop = clampf((speed - 1.2f) * 0.35f, 0.0f, 2.0f);
-	const float kB = pop + (dashA ? 0.8f + 1.0f * A.personality.aggression : 0.0f);
-	const float kA = pop + (dashB ? 0.8f + 1.0f * B.personality.aggression : 0.0f);
+	float hitB = dashA ? 0.8f + 1.0f * A.personality.aggression : shoveA ? 0.55f + 0.5f * A.personality.aggression : 0.0f;
+	float hitA = dashB ? 0.8f + 1.0f * B.personality.aggression : shoveB ? 0.55f + 0.5f * B.personality.aggression : 0.0f;
+	float kB = pop + hitB;
+	float kA = pop + hitA;
+	// Braced against it: the attacker's own blow sends it flying back instead.
+	if (braceB && hitB > 0.0f) {
+		kA += hitB * 1.1f;
+		kB = pop * 0.3f;
+		w.emit(EventType::Block, ib, ia, speed);
+	}
+	if (braceA && hitA > 0.0f) {
+		kB += hitA * 1.1f;
+		kA = pop * 0.3f;
+		w.emit(EventType::Block, ia, ib, speed);
+	}
 	const float total = ba.mass + bb.mass;
 	const float shareB = 2.0f * ba.mass / total; // heavier hitters send lighter victims further
 	const float shareA = 2.0f * bb.mass / total;
@@ -279,13 +392,13 @@ void onImpact(World& w, int ia, int ib, b2Vec2 n, float speed) {
 		b2Body_ApplyLinearImpulseToCenter(ba.id, vmul(n, -ba.mass * kA * shareA), true);
 		A.stun = std::max(A.stun, secondsToTicks(0.06f + 0.07f * kA * shareA));
 	}
-	if (dashA) {
+	if (dashA || shoveA) {
 		A.action = Action::Recover;
-		A.actionTicks = 8;
+		A.actionTicks = dashA ? 8 : 5;
 	}
-	if (dashB) {
+	if (dashB || shoveB) {
 		B.action = Action::Recover;
-		B.actionTicks = 8;
+		B.actionTicks = dashB ? 8 : 5;
 	}
 }
 

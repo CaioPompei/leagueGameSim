@@ -9,7 +9,7 @@ namespace arena {
 
 // Bump whenever simulation behaviour changes. Stored in every match so old replays can be
 // reproduced by the matching engine build.
-constexpr uint32_t kEngineVersion = 3;
+constexpr uint32_t kEngineVersion = 4;
 
 constexpr int kTicksPerSecond = 60;
 constexpr float kDt = 1.0f / static_cast<float>(kTicksPerSecond);
@@ -142,7 +142,8 @@ struct ObstacleState {
 enum class EventType : uint8_t {
 	MatchStart = 0,
 	PhaseChange = 1, // extra = new Phase
-	Collision = 2,   // a, b competitors; value = approach speed; extra = 1 a dashed, 2 b dashed, 3 both
+	Collision = 2,   // a, b competitors; value = approach speed; extra bits: 1 a dashed, 2 b dashed,
+	                 // 4 a shoved, 8 b shoved
 	Bump = 3,        // a competitor, b obstacle; value = approach speed
 	Eliminated = 4,  // a competitor; extra = place
 	Frozen = 5,      // a competitor (caught moving on red)
@@ -151,6 +152,9 @@ enum class EventType : uint8_t {
 	LeadChange = 8,  // a new leader, b old leader
 	MatchEnd = 9,
 	Dash = 10,       // a launches at b (-1 if none); value = dash speed (m/s)
+	Shove = 11,      // a lunges at b from close range; value = lunge speed (m/s)
+	Block = 12,      // a braced and b's dash bounced off it; value = impact speed (m/s)
+	Feint = 13,      // a broke off a dash wind-up at b on purpose
 };
 
 struct Event {

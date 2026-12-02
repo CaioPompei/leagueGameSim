@@ -91,6 +91,8 @@ enum class Action : uint8_t {
 	Dash = 2,    // launched at the target, coasting on momentum
 	Recover = 3, // after a dash or a hit: regains control
 	Dodge = 4,   // sidesteps an incoming dash or breaks a shoving match
+	Shove = 5,   // short shoulder check from close range: leans back, then lunges
+	Brace = 6,   // plants its feet against an incoming dash; the dasher bounces off
 };
 
 struct Brain {
@@ -114,6 +116,11 @@ struct Brain {
 	int pushTicks = 0;
 	int threat = -1;             // rival dashing at it
 	int dodgeIn = -1;            // reaction delay before dodging, -1 = not reacting
+	int shoveCooldown = 0;       // ticks until it may shove again
+	int shoveTarget = -1;
+	bool feint = false;          // this windup is a bluff: it breaks off halfway
+	float laneX = -1.0f;         // race: the lane it is heading for (-1 = none yet)
+	int laneIn = 0;              // ticks until it looks for a better lane
 };
 
 // What the brain wants this tick; the steering system turns it into a force (and an optional

@@ -14,6 +14,7 @@
 //   lateral        sum |sideways speed| / sum |speed|: 0 = dead straight lines
 //   outs           eliminations
 //   leads          lead changes
+//   dash/shove/block/feint  how often each move is used
 
 #include "arena/content_files.h"
 #include "arena/presets.h"
@@ -56,7 +57,7 @@ bool makeConfig(const char* what, uint64_t seed, const char* folder, MatchConfig
 }
 
 struct Stats {
-	double seconds = 0, hits = 0, hard = 0, maxHit = 0, bumps = 0, pushing = 0, lateral = 0, outs = 0, leads = 0;
+	double seconds = 0, hits = 0, hard = 0, maxHit = 0, bumps = 0, pushing = 0, lateral = 0, outs = 0, leads = 0, dash = 0, shove = 0, block = 0, feint = 0;
 };
 
 Stats measure(const MatchConfig& cfg, FILE* trace) {
@@ -108,6 +109,10 @@ Stats measure(const MatchConfig& cfg, FILE* trace) {
 		if (e.type == EventType::Bump) s.bumps += 1;
 		if (e.type == EventType::Eliminated) s.outs += 1;
 		if (e.type == EventType::LeadChange) s.leads += 1;
+		if (e.type == EventType::Dash) s.dash += 1;
+		if (e.type == EventType::Shove) s.shove += 1;
+		if (e.type == EventType::Block) s.block += 1;
+		if (e.type == EventType::Feint) s.feint += 1;
 	}
 	s.seconds = sim.tick() / 60.0;
 	s.pushing = samples > 0 ? contact / samples : 0;
@@ -149,10 +154,14 @@ int main(int argc, char** argv) {
 		sum.lateral += s.lateral;
 		sum.outs += s.outs;
 		sum.leads += s.leads;
+		sum.dash += s.dash;
+		sum.shove += s.shove;
+		sum.block += s.block;
+		sum.feint += s.feint;
 	}
 	const double k = seeds;
-	std::printf("%-16s seconds=%5.1f hits=%5.1f hard=%5.1f maxHit=%4.1f bumps=%5.1f pushing=%4.2f lateral=%4.2f outs=%4.1f leads=%4.1f\n",
+	std::printf("%-16s seconds=%5.1f hits=%5.1f hard=%5.1f maxHit=%4.1f bumps=%5.1f pushing=%4.2f lateral=%4.2f outs=%4.1f leads=%4.1f | dash=%4.1f shove=%4.1f block=%4.1f feint=%4.1f\n",
 	            argv[1], sum.seconds / k, sum.hits / k, sum.hard / k, sum.maxHit / k, sum.bumps / k, sum.pushing / k,
-	            sum.lateral / k, sum.outs / k, sum.leads / k);
+	            sum.lateral / k, sum.outs / k, sum.leads / k, sum.dash / k, sum.shove / k, sum.block / k, sum.feint / k);
 	return 0;
 }

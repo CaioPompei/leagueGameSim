@@ -15,11 +15,18 @@ bool runManoeuvre(World& w, int i);
 bool canCharge(const World& w, int i);
 void startCharge(World& w, int i, int target);
 void startDodge(World& w, int i, b2Vec2 dir, int ticks);
+bool canShove(const World& w, int i);
+constexpr int kShoveLunge = 12; // ticks of a shove's lunge (it leans back before that)
+inline bool lunging(const Brain& b) { return b.action == Action::Shove && b.actionTicks <= kShoveLunge; }
+void startShove(World& w, int i, int target);
 
 struct SenseOptions {
 	b2Vec2 safeDir = {0.0f, 0.0f}; // where to sidestep to (towards the middle, away from edges)
 	bool allowCharge = true;
 	bool allowDodge = true;
+	bool allowShove = true;
+	bool allowBrace = true;
+	float shoveRate = 1.0f; // scales how often it shoulder-checks a rival next to it
 };
 // Watches for rivals dashing at it and for shoving matches it is stuck in; may start a dodge or a
 // charge. Returns true when it started one (the manoeuvre then takes this tick).

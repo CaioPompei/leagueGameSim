@@ -3,6 +3,7 @@
 #include "brain.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace arena::detail {
 
@@ -99,12 +100,74 @@ protected:
 		}
 		float speed = d.speed * speedFactor * (1.0f - 0.2f * per.caution);
 		const b2Vec2 fwd = {0.0f, w.finishDir};
-		b2Vec2 desired = {a.wander * 0.45f * speed, w.finishDir * speed};
-		desired = vadd(desired, avoidance(w, i, fwd, speed, true));
+		// Reads the track ahead and picks a lane early; avoidance only handles the surprises.
+		if (--a.laneIn <= 0 || a.laneX < 0.0f) {
+			a.laneIn = 10 + static_cast<int>(per.reaction * 14.0f) + a.rng.rangeInt(0, 6);
+			a.laneX = pickLane(w, i);
+		}
+		const float toLane = clampf((a.laneX - me.x) * 1.6f, -speed, speed);
+		b2Vec2 desired = {toLane + a.wander * 0.25f * speed, w.finishDir * speed};
+		desired = vadd(desired, vmul(avoidance(w, i, fwd, speed, true), 0.7f));
 		// keep away from side walls
 		if (me.x < 0.8f) desired.x += speed * 0.5f;
 		if (me.x > w.cfg.arena.width - 0.8f) desired.x -= speed * 0.5f;
 		w.want(i, vclamp(desired, speed), 1.0f);
+	}
+
+	// Scores lanes across the track by what blocks them over the next few metres (closer blocks
+	// count more), plus how far it would have to swerve and how crowded the lane is. The careful
+	// look further ahead and keep wider gaps.
+	static float pickLane(World& w, int i) {
+		Brain& a = w.brain(i);
+		const Personality& per = a.personality;
+		const Body& me = w.body(i);
+		const float r = w.sizeOf(i);
+		const float width = w.cfg.arena.width;
+		const float look = 3.0f + 2.5f * per.caution;
+		const float margin = 0.1f + 0.35f * per.caution;
+		constexpr int kLanes = 9;
+		float best = 1e9f, bestX = me.x;
+		for (int k = 0; k < kLanes; ++k) {
+			const float x = 0.7f + (width - 1.4f) * static_cast<float>(k) / static_cast<float>(kLanes - 1);
+			float cost = std::abs(x - me.x) * (0.25f + 0.25f * per.caution);
+			// The path there is a straight line, so an obstacle counts where the path passes it.
+			auto blocked = [&](float ox, float oy, float halfX, float weight) {
+				const float ahead = (oy - me.y) * w.finishDir;
+				if (ahead < -0.3f || ahead > look) return;
+				const float along = clampf(ahead / 2.0f, 0.0f, 1.0f); // reaches the lane after ~2 m
+				const float px = me.x + (x - me.x) * along;
+				const float gap = std::abs(ox - px) - halfX - r - margin;
+				if (gap >= 0.0f) return;
+				cost += weight * (1.5f - ahead / look) * (0.4f - gap);
+			};
+			for (size_t o = 0; o < w.obstacleEntities.size(); ++o) {
+				const Entity e = w.obstacleEntities[o];
+				const Body& ob = w.bodies.get(e);
+				const Shape& sh = w.shapes.get(e);
+				const ObstacleKind kind = w.obstacles.get(e).kind;
+				if (kind == ObstacleKind::Bumper) blocked(ob.x, ob.y, sh.radius, 2.0f);
+				else if (kind == ObstacleKind::Spinner) blocked(ob.x, ob.y, sh.halfW, 3.0f);
+				else {
+					b2CosSin cs = b2ComputeCosSin(ob.angle);
+					const float hx = std::abs(cs.cosine) * sh.halfW + std::abs(cs.sine) * sh.halfH;
+					blocked(ob.x, ob.y, hx, 3.0f);
+				}
+			}
+			for (int j = 0; j < w.count(); ++j) {
+				if (j == i || !w.active(j)) continue;
+				const Body& o = w.body(j);
+				if ((o.vy - me.vy) * w.finishDir > 0.3f) continue; // pulling away: not in the way
+				blocked(o.x, o.y, w.sizeOf(j), 0.8f);
+			}
+			for (int j = 0; j < w.count(); ++j) // ice blocks
+				if (w.contestant(j).frozen) blocked(w.body(j).x, w.body(j).y, w.sizeOf(j), 2.0f);
+			cost += a.rng.unit() * 0.25f * per.chaos;
+			if (cost < best) {
+				best = cost;
+				bestX = x;
+			}
+		}
+		return bestX;
 	}
 
 	static bool crossedFinish(World& w, int i) {
@@ -180,8 +243,9 @@ public:
 			run(w, i, 1.0f, false);
 			return;
 		}
+		// Careful ones stomp on the brakes; reckless ones skid on (and risk the ice).
 		a.braking = true;
-		w.want(i, {0.0f, 0.0f}, 3.0f);
+		w.want(i, {0.0f, 0.0f}, 1.8f + 2.2f * a.personality.caution);
 	}
 
 	void judge(World& w, int i) const override {
@@ -256,7 +320,10 @@ public:
 				const Body& o = w.body(j);
 				float dj = vlen({o.x - me.x, o.y - me.y});
 				float theirEdge = vlen({o.x - c.x, o.y - c.y}) / R;
-				float score = 1.0f / (dj + 0.5f) + theirEdge * per.aggression + a.rng.unit() * per.chaos * 0.5f;
+				float nearHazard = 0.0f;
+				hazardPush(w, {o.x, o.y}, w.sizeOf(j), nearHazard);
+				float score = 1.0f / (dj + 0.5f) + (theirEdge + 0.6f * nearHazard) * per.aggression +
+				              a.rng.unit() * per.chaos * 0.5f;
 				if (score > bestScore) {
 					bestScore = score;
 					a.target = j;
@@ -270,7 +337,15 @@ public:
 		if (a.target >= 0) {
 			const Body& t = w.body(a.target);
 			const b2Vec2 tp = {t.x, t.y};
-			const b2Vec2 out = vnorm(vsub(tp, c));          // where a hit would send them
+			// Where a hit should send them: off the nearest edge, or into the spinner or a bumper
+			// when they stand next to one.
+			float nearHazard = 0.0f;
+			const b2Vec2 intoHazard = hazardPush(w, tp, w.sizeOf(a.target), nearHazard);
+			const float theirEdge = vlen(vsub(tp, c)) / R;
+			b2Vec2 out = vnorm(vsub(tp, c));
+			if (nearHazard > 0.0f)
+				out = vnorm(vadd(vmul(out, 0.3f + theirEdge * theirEdge), vmul(intoHazard, 1.2f * nearHazard)));
+			if (vlen(out) < 0.5f) out = vnorm(vsub(tp, c));
 			const b2Vec2 toT = vsub(tp, p);
 			const float dt = vlen(toT);
 			const float lined = dot(vnorm(toT), out);       // 1 = I'm right behind them, centre side
@@ -295,6 +370,8 @@ public:
 		const float danger = clampf((edge - 0.5f + 0.15f * per.caution) / 0.35f, 0.0f, 1.0f);
 		desired = vadd(desired, vmul(vnorm(toCenter), danger * (0.6f + per.caution) * speed * 1.4f));
 		if (danger > 0.6f) strength = 2.0f;
+		// Keep clear of the spinner's sweep and the bumpers myself.
+		desired = vadd(desired, vmul(hazardRepel(w, i), speed * (0.8f + 0.8f * per.caution)));
 		// A little restlessness.
 		b2Vec2 perp = vnorm({-(p.y - c.y), p.x - c.x});
 		desired = vadd(desired, vmul(perp, a.wander * per.chaos * 0.6f));
@@ -329,6 +406,51 @@ public:
 	}
 
 private:
+	// Direction from a body at p (radius r) into the nearest spinner/bumper, with closeness 0..1
+	// (1 = touching it, 0 = 1.2 m or more away).
+	static b2Vec2 hazardPush(const World& w, b2Vec2 p, float r, float& closeness) {
+		closeness = 0.0f;
+		b2Vec2 dir = {0.0f, 0.0f};
+		for (size_t o = 0; o < w.obstacleEntities.size(); ++o) {
+			const Entity e = w.obstacleEntities[o];
+			const ObstacleKind kind = w.obstacles.get(e).kind;
+			if (kind != ObstacleKind::Spinner && kind != ObstacleKind::Bumper) continue;
+			const Body& ob = w.bodies.get(e);
+			const Shape& sh = w.shapes.get(e);
+			const float reach = kind == ObstacleKind::Spinner ? sh.halfW : sh.radius;
+			const b2Vec2 to = vsub({ob.x, ob.y}, p);
+			const float gap = vlen(to) - reach - r;
+			const float k = clampf(1.0f - gap / 1.2f, 0.0f, 1.0f);
+			if (k > closeness) {
+				closeness = k;
+				dir = vnorm(to);
+			}
+		}
+		return dir;
+	}
+
+	// Away from any spinner sweep or bumper I'm about to touch, 0..1 in strength.
+	static b2Vec2 hazardRepel(World& w, int i) {
+		const Brain& a = w.brain(i);
+		const b2Vec2 me = {w.body(i).x, w.body(i).y};
+		const float r = w.sizeOf(i);
+		const float keep = 0.35f + 0.4f * a.personality.caution;
+		b2Vec2 push = {0.0f, 0.0f};
+		for (size_t o = 0; o < w.obstacleEntities.size(); ++o) {
+			const Entity e = w.obstacleEntities[o];
+			const ObstacleKind kind = w.obstacles.get(e).kind;
+			if (kind != ObstacleKind::Spinner && kind != ObstacleKind::Bumper) continue;
+			const Body& ob = w.bodies.get(e);
+			const Shape& sh = w.shapes.get(e);
+			const float reach = kind == ObstacleKind::Spinner ? sh.halfW : sh.radius;
+			const b2Vec2 away = vsub(me, {ob.x, ob.y});
+			const float gap = vlen(away) - reach - r;
+			if (gap >= keep) continue;
+			push = vadd(push, vmul(vnorm(away), clampf(1.0f - gap / keep, 0.0f, 1.0f)));
+		}
+		return vclamp(push, 1.0f);
+	}
+
 	static b2Vec2 sideOf(b2Vec2 dir, b2Vec2 prefer, float fallback) {
 		b2Vec2 perp = {-dir.y, dir.x};
 		float d = dot(perp, prefer);
