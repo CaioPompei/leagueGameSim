@@ -100,11 +100,15 @@ func _open_video() -> void:
 		toast("O arquivo do vídeo não está neste aparelho.")
 
 
-## The app has no system share sheet yet (Godot needs a plugin for it): copy the caption and show
+## Android: the system share sheet with the video from the gallery and the caption (also copied,
+## since some apps ignore shared text). Elsewhere, or if that fails: copy the caption and show
 ## where the file is, so posting takes one step in the other app.
 func _share(app: String) -> void:
 	DisplayServer.clipboard_set(_caption())
 	var p: String = str(video.get("path", ""))
+	if Share.video(str(video.get("gallery", "")), _caption()):
+		toast("Legenda copiada. Escolha o app para postar.")
+		return
 	if OS.get_name() == "Android":
 		toast("Legenda copiada. Abra o %s e escolha o vídeo na galeria." % (app if app != "" else "app"))
 	elif p != "" and FileAccess.file_exists(p):

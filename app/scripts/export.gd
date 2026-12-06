@@ -369,7 +369,10 @@ func _copy_to_gallery() -> String:
 	var dir := movies.path_join("LeagueGameSim")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var dst := dir.path_join(file_name)
-	return dst if DirAccess.copy_absolute(out_path, dst) == OK else ""
+	if DirAccess.copy_absolute(out_path, dst) != OK:
+		return ""
+	Share.scan(dst)  # indexed now, so it shows in the gallery and can be shared right away
+	return dst
 
 
 func _log_report(report: Dictionary) -> void:

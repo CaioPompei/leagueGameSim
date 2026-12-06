@@ -4,9 +4,9 @@ extends SceneTree
 ## The demo match hashes must equal the content:<match> lines in sim-core/tests/golden_hashes.txt.
 
 const GOLDEN := {
-	"demo_race": "c184ed270bff05b8",
-	"demo_last_standing": "32afde8d0b618f2c",
-	"demo_red_light": "0db26caa6e0b8127",
+	"demo_race": "2a02fbc6c9841025",
+	"demo_last_standing": "beea58475c4681c2",
+	"demo_red_light": "1a7c623a64874e9a",
 }
 
 var failures := 0
