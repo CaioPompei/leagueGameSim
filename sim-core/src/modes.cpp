@@ -13,6 +13,24 @@ float ModeRules::platformRadius(const World& w) const { return w.cfg.arena.platf
 
 namespace {
 
+// The chaotic move in rhythmic bursts (not constant noise): a short dash of restlessness in a
+// random direction every second or so. Returns the extra velocity to add (zero for the rest).
+b2Vec2 chaoticBurst(World& w, int i, float speed, b2Vec2 bias = {0.0f, 0.0f}) {
+	Brain& a = w.brain(i);
+	if (a.arch != Archetype::Chaotic && a.personality.chaos < 0.85f) return {0.0f, 0.0f};
+	if (a.burst > 0) {
+		if (--a.burst == 0) {
+			a.burst = -(14 + a.rng.rangeInt(0, 12));
+			const float ang = a.rng.unit() * 6.2831853f;
+			b2CosSin cs = b2ComputeCosSin(ang);
+			a.burstDir = vnorm(vadd({cs.cosine, cs.sine}, bias));
+		}
+		return {0.0f, 0.0f};
+	}
+	if (++a.burst == 0) a.burst = 40 + a.rng.rangeInt(0, 40);
+	return vmul(a.burstDir, speed * 1.1f);
+}
+
 // ================================================================== Race
 // Needs: finish line, spawn line. First across the line wins.
 class RaceRules : public ModeRules {
@@ -86,12 +104,75 @@ protected:
 		const Personality& per = a.personality;
 		const Body& me = w.body(i);
 		updateWander(a);
+		const float myProg = (me.y - w.spawnY()) * w.finishDir;
+		const float trackLen = std::abs(w.finishY() - w.spawnY());
+		float laneOverride = -1.0f;
+
+		// What the social brain wants on the track.
+		const int t = a.goalTarget;
+		const bool tOk = t >= 0 && w.active(t);
+		if ((a.goal == Goal::Hunt || a.goal == Goal::Revenge) && tOk) {
+			const Body& o = w.body(t);
+			const float ahead = (o.y - me.y) * w.finishDir; // > 0: target in front
+			const float dd = vlen({o.x - me.x, o.y - me.y});
+			if (dd < 3.0f && ahead > -1.2f) laneOverride = o.x; // pull alongside
+			if (ahead < -0.4f && a.goal == Goal::Revenge) speedFactor *= 0.6f; // waits for it, losing places
+			if (dd < 2.4f && allowCharge && canCharge(w, i) && a.rng.unit() < 0.008f + 0.02f * per.aggression) {
+				startCharge(w, i, t);
+				runManoeuvre(w, i);
+				return;
+			}
+			if (dd - w.sizeOf(i) - w.sizeOf(t) < 0.45f && canShove(w, i) && a.rng.unit() < 0.05f + 0.08f * per.aggression) {
+				if (a.rng.unit() < 0.4f) startPush(w, i, t);
+				else startShove(w, i, t);
+				runManoeuvre(w, i);
+				return;
+			}
+		} else if (a.goal == Goal::Guard && tOk) {
+			const Body& f = w.body(t);
+			const float behind = (me.y - f.y) * w.finishDir; // > 0: friend is behind me
+			if (behind > 0.4f) speedFactor *= 0.7f;          // waits for the friend
+			laneOverride = clampf(f.x + (me.x < f.x ? -0.8f : 0.8f), 0.7f, w.cfg.arena.width - 0.7f);
+			const int th = a.goalOther;
+			if (th >= 0 && w.active(th) && canShove(w, i)) {
+				const Body& o = w.body(th);
+				if (vlen({o.x - me.x, o.y - me.y}) - w.sizeOf(i) - w.sizeOf(th) < 0.5f && a.rng.unit() < 0.12f) {
+					startShove(w, i, th);
+					runManoeuvre(w, i);
+					return;
+				}
+				laneOverride = o.x;
+			}
+		} else if (a.goal == Goal::Separate) {
+			speedFactor *= 0.6f; // slows down when there's shoving nearby
+		} else if (a.goal == Goal::Pose || a.goal == Goal::Mourn) {
+			speedFactor *= a.goal == Goal::Pose ? 0.25f : 0.1f;
+		}
+		// The opportunist rides in the leader's slipstream and only passes on the last stretch.
+		if (a.arch == Archetype::Opportunist && a.goal == Goal::Objective && w.leaderIdx >= 0 && w.leaderIdx != i &&
+		    w.active(w.leaderIdx) && myProg < trackLen * 0.75f) {
+			const Body& l = w.body(w.leaderIdx);
+			const float gap = (l.y - me.y) * w.finishDir;
+			if (gap > 0.5f && gap < 3.0f) {
+				laneOverride = l.x;
+				if (gap < 1.2f) speedFactor *= 0.85f;
+			}
+		}
+		// The proud one shows off when it takes the lead (and may lose it right there).
+		if (a.arch == Archetype::Proud && w.leaderIdx == i && a.goal == Goal::Objective && a.posed == 0 &&
+		    myProg > trackLen * 0.3f) {
+			a.posed = 1;
+			a.goal = Goal::Pose;
+			a.goalTarget = -1;
+			a.goalTicks = 24;
+			w.emit(EventType::Taunt, i, -1);
+		}
 		if (--a.decideIn <= 0) {
 			a.decideIn = 20 + a.rng.rangeInt(0, 20);
 			a.target = -1;
-			if (a.rng.unit() < per.aggression * 0.5f) {
-				int rival = nearestActive(w, i, 2.2f);
-				if (rival >= 0 && allowCharge && canCharge(w, i)) {
+			if (a.goal == Goal::Objective && a.rng.unit() < per.aggression * 0.15f) {
+				int rival = nearestActive(w, i, 2.0f);
+				if (rival >= 0 && allowCharge && canCharge(w, i) && targetBias(w, i, rival) > 0.6f) {
 					startCharge(w, i, rival);
 					runManoeuvre(w, i);
 					return;
@@ -105,13 +186,15 @@ protected:
 			a.laneIn = 10 + static_cast<int>(per.reaction * 14.0f) + a.rng.rangeInt(0, 6);
 			a.laneX = pickLane(w, i);
 		}
-		const float toLane = clampf((a.laneX - me.x) * 1.6f, -speed, speed);
+		const float lane = laneOverride >= 0.0f ? laneOverride : a.laneX;
+		const float toLane = clampf((lane - me.x) * 1.6f, -speed, speed);
 		b2Vec2 desired = {toLane + a.wander * 0.25f * speed, w.finishDir * speed};
-		desired = vadd(desired, vmul(avoidance(w, i, fwd, speed, true), 0.7f));
+		desired = vadd(desired, vmul(avoidance(w, i, fwd, speed, laneOverride < 0.0f), 0.7f));
+		desired = vadd(desired, chaoticBurst(w, i, speed));
 		// keep away from side walls
 		if (me.x < 0.8f) desired.x += speed * 0.5f;
 		if (me.x > w.cfg.arena.width - 0.8f) desired.x -= speed * 0.5f;
-		w.want(i, vclamp(desired, speed), 1.0f);
+		w.want(i, vclamp(desired, speed * 1.15f), 1.0f);
 	}
 
 	// Scores lanes across the track by what blocks them over the next few metres (closer blocks
@@ -157,7 +240,8 @@ protected:
 				if (j == i || !w.active(j)) continue;
 				const Body& o = w.body(j);
 				if ((o.vy - me.vy) * w.finishDir > 0.3f) continue; // pulling away: not in the way
-				blocked(o.x, o.y, w.sizeOf(j), 0.8f);
+				// The cowardly keep well clear of everyone; the rest only of who blocks them.
+				blocked(o.x, o.y, w.sizeOf(j) + (a.goal == Goal::Flee ? 0.6f : 0.0f), a.goal == Goal::Flee ? 2.4f : 0.8f);
 			}
 			for (int j = 0; j < w.count(); ++j) // ice blocks
 				if (w.contestant(j).frozen) blocked(w.body(j).x, w.body(j).y, w.sizeOf(j), 2.0f);
@@ -287,8 +371,10 @@ public:
 		return start - (start - m.minPlatformRadius) * k;
 	}
 
-	// Picks a victim, works its way between the victim and the centre (so a hit sends them
-	// outwards), then rams. Keeps off the edge, sidesteps incoming rams and dodges the spinner.
+	// The social brain picks the goal (social.cpp); this turns it into movement on the platform.
+	// Hunting means working its way between the victim and the centre (so a hit sends them
+	// outwards) and then pushing, shoulder-checking or, rarely, dashing. Everyone keeps off the
+	// edge, sidesteps incoming rams and dodges the spinner.
 	void think(World& w, int i) const override {
 		if (runManoeuvre(w, i)) return;
 		Brain& a = w.brain(i);
@@ -306,57 +392,182 @@ public:
 		SenseOptions opt;
 		opt.safeDir = toCenter;
 		opt.allowCharge = edge < 0.8f;
+		opt.shoveRate = a.goal == Goal::Flee || a.goal == Goal::Separate ? 0.3f : 1.0f;
 		if (senseRivals(w, i, opt)) {
 			runManoeuvre(w, i);
 			return;
 		}
 
-		if (--a.decideIn <= 0 || a.target < 0 || !w.active(a.target)) {
-			a.decideIn = 12 + static_cast<int>(per.reaction * 24.0f) + a.rng.rangeInt(0, 10);
-			float bestScore = -1.0f;
-			a.target = -1;
+		// Cornered: the coward becomes the most dangerous thing on the platform for a moment.
+		if (a.arch == Archetype::Coward && edge > 0.72f && a.action == Action::Cruise && a.stun <= 0) {
 			for (int j = 0; j < w.count(); ++j) {
 				if (j == i || !w.active(j) || w.team(j) == w.team(i)) continue;
 				const Body& o = w.body(j);
-				float dj = vlen({o.x - me.x, o.y - me.y});
-				float theirEdge = vlen({o.x - c.x, o.y - c.y}) / R;
-				float nearHazard = 0.0f;
-				hazardPush(w, {o.x, o.y}, w.sizeOf(j), nearHazard);
-				float score = 1.0f / (dj + 0.5f) + (theirEdge + 0.6f * nearHazard) * per.aggression +
-				              a.rng.unit() * per.chaos * 0.5f;
-				if (score > bestScore) {
-					bestScore = score;
-					a.target = j;
-				}
+				const b2Vec2 rel = vsub({o.x, o.y}, p);
+				const float dj = vlen(rel);
+				if (dj > 1.6f) continue;
+				const float closing = -dot(vnorm(rel), vsub({o.vx, o.vy}, {me.vx, me.vy}));
+				if (closing < 0.6f) continue;
+				w.emit(EventType::Panic, i, j);
+				a.cooldown = 0;
+				startCharge(w, i, j);
+				a.actionTicks = 8; // no run-up: it just bursts out
+				a.feint = false;
+				runManoeuvre(w, i);
+				return;
 			}
 		}
 
 		const float speed = d.speed;
 		b2Vec2 desired = {0.0f, 0.0f};
 		float strength = 1.4f;
-		if (a.target >= 0) {
-			const Body& t = w.body(a.target);
-			const b2Vec2 tp = {t.x, t.y};
-			// Where a hit should send them: off the nearest edge, or into the spinner or a bumper
-			// when they stand next to one.
-			float nearHazard = 0.0f;
-			const b2Vec2 intoHazard = hazardPush(w, tp, w.sizeOf(a.target), nearHazard);
-			const float theirEdge = vlen(vsub(tp, c)) / R;
-			b2Vec2 out = vnorm(vsub(tp, c));
-			if (nearHazard > 0.0f)
-				out = vnorm(vadd(vmul(out, 0.3f + theirEdge * theirEdge), vmul(intoHazard, 1.2f * nearHazard)));
-			if (vlen(out) < 0.5f) out = vnorm(vsub(tp, c));
-			const b2Vec2 toT = vsub(tp, p);
-			const float dt = vlen(toT);
-			const float lined = dot(vnorm(toT), out);       // 1 = I'm right behind them, centre side
-			const bool canRam = canCharge(w, i) && dt < 2.6f && edge < 0.75f;
-			if (canRam && lined > 0.45f && a.rng.unit() < 0.06f + 0.12f * per.aggression) {
-				startCharge(w, i, a.target);
+		float eager = 1.0f; // how keen it is to strike
+		int target = -1;
+		switch (a.goal) {
+		case Goal::Pose:
+		case Goal::Mourn:
+			break; // stands still (only the edge pull below moves it)
+		case Goal::Hunt:
+		case Goal::Revenge:
+			target = a.goalTarget;
+			eager = a.goal == Goal::Revenge ? 1.8f : 1.4f;
+			break;
+		case Goal::Guard: {
+			const int f = a.goalTarget, th = a.goalOther;
+			if (f < 0 || !w.active(f)) break;
+			const b2Vec2 fp = {w.body(f).x, w.body(f).y};
+			b2Vec2 spot;
+			if (th >= 0 && w.active(th)) {
+				// Shield: between the friend and whoever is coming for it, and strike first.
+				const b2Vec2 tp = {w.body(th).x, w.body(th).y};
+				spot = vadd(fp, vmul(vnorm(vsub(tp, fp)), w.sizeOf(f) + w.sizeOf(i) + 0.15f));
+				target = th;
+				eager = 2.0f;
+			} else {
+				// Side by side, a little towards the edge so it is the friend's wall.
+				b2Vec2 out = vnorm(vsub(fp, c));
+				if (vlen(out) < 0.5f) out = {1.0f, 0.0f};
+				spot = vadd(fp, vmul(out, w.sizeOf(f) + w.sizeOf(i) + 0.1f));
+				if (vlen(vsub(spot, c)) > R * 0.8f) spot = vadd(c, vmul(vnorm(vsub(spot, c)), R * 0.8f));
+			}
+			const b2Vec2 toSpot = vsub(spot, p);
+			desired = vmul(vnorm(toSpot), speed * clampf(vlen(toSpot) / 0.8f, 0.0f, 1.0f));
+			break;
+		}
+		case Goal::Lurk: {
+			// Circles the fight at a fixed distance, then strikes whoever comes out of it off balance.
+			const int f = a.goalOther, v = a.goalTarget;
+			b2Vec2 mid = c;
+			if (f >= 0 && v >= 0 && w.active(f) && w.active(v))
+				mid = vmul(vadd(b2Vec2{w.body(f).x, w.body(f).y}, b2Vec2{w.body(v).x, w.body(v).y}), 0.5f);
+			const b2Vec2 rel = vsub(p, mid);
+			const float r = vlen(rel);
+			const b2Vec2 radial = vnorm(rel);
+			const b2Vec2 tang = {-radial.y * a.side, radial.x * a.side};
+			desired = vadd(vmul(radial, clampf((2.0f - r) * 1.5f, -1.0f, 1.0f) * speed), vmul(tang, speed * 0.55f));
+			int prey = -1;
+			float bestD = 1.8f;
+			for (int j = 0; j < w.count(); ++j) {
+				if (j == i || !w.active(j) || w.team(j) == w.team(i) || friendly(w, i, j)) continue;
+				const Brain& bj = w.brains.get(w.competitor(j));
+				const bool offBalance = bj.stun > 0 || bj.action == Action::Recover || bj.action == Action::Push ||
+				                        bj.action == Action::Shove || bj.action == Action::Dash;
+				if (!offBalance) continue;
+				const float dj = vlen(vsub({w.body(j).x, w.body(j).y}, p));
+				if (dj < bestD) {
+					bestD = dj;
+					prey = j;
+				}
+			}
+			if (prey >= 0) target = prey;
+			eager = 2.5f;
+			break;
+		}
+		case Goal::Separate: {
+			// Gets between the two and nudges the aggressor away.
+			const int f = a.goalTarget, v = a.goalOther;
+			if (f < 0 || v < 0 || !w.active(f) || !w.active(v)) break;
+			const b2Vec2 mid = vmul(vadd(b2Vec2{w.body(f).x, w.body(f).y}, b2Vec2{w.body(v).x, w.body(v).y}), 0.5f);
+			const b2Vec2 toMid = vsub(mid, p);
+			desired = vmul(vnorm(toMid), speed * clampf(vlen(toMid) / 0.6f, 0.2f, 0.9f));
+			if (vlen(toMid) < 0.9f && canShove(w, i) && a.rng.unit() < 0.04f) {
+				startShove(w, i, f);
 				runManoeuvre(w, i);
 				return;
 			}
-			// Get into position: between them and the centre, at ramming distance.
-			const b2Vec2 spot = vsub(tp, vmul(out, 1.3f));
+			break;
+		}
+		case Goal::Flee: {
+			// To the far side of the crowd, without getting near the edge.
+			b2Vec2 crowd = {0.0f, 0.0f};
+			float wsum = 0.0f;
+			for (int j = 0; j < w.count(); ++j) {
+				if (j == i || !w.active(j)) continue;
+				const b2Vec2 op = {w.body(j).x, w.body(j).y};
+				const float k = 1.0f / (0.5f + vlen(vsub(op, p)));
+				crowd = vadd(crowd, vmul(op, k));
+				wsum += k;
+			}
+			b2Vec2 spot = c;
+			if (wsum > 0.0f) {
+				const b2Vec2 away = vnorm(vsub(c, vmul(crowd, 1.0f / wsum)));
+				spot = vadd(c, vmul(away, R * 0.42f));
+			}
+			const b2Vec2 toSpot = vsub(spot, p);
+			desired = vmul(vnorm(toSpot), speed * clampf(vlen(toSpot) / 0.8f, 0.0f, 1.0f));
+			// The low blow: a busy rival at the edge, from behind.
+			if (a.arch == Archetype::Coward && canShove(w, i)) {
+				for (int j = 0; j < w.count(); ++j) {
+					if (j == i || !w.active(j) || w.team(j) == w.team(i)) continue;
+					const Body& o = w.body(j);
+					const float theirEdge = vlen({o.x - c.x, o.y - c.y}) / R;
+					const Brain& bj = w.brains.get(w.competitor(j));
+					const bool busy = bj.action == Action::Push || bj.action == Action::Shove || bj.stun > 0;
+					if (theirEdge < 0.7f || !busy || vlen({o.x - me.x, o.y - me.y}) > 1.2f) continue;
+					if (a.rng.unit() < 0.06f * a.traits.cunning) {
+						startShove(w, i, j);
+						runManoeuvre(w, i);
+						return;
+					}
+				}
+			}
+			break;
+		}
+		case Goal::Objective:
+			eager = 0.8f;
+			if (--a.decideIn <= 0 || a.target < 0 || !w.active(a.target)) {
+				a.decideIn = 12 + static_cast<int>(per.reaction * 24.0f) + a.rng.rangeInt(0, 10);
+				float bestScore = -1e9f;
+				a.target = -1;
+				for (int j = 0; j < w.count(); ++j) {
+					if (j == i || !w.active(j) || w.team(j) == w.team(i) || friendly(w, i, j)) continue;
+					const Body& o = w.body(j);
+					float dj = vlen({o.x - me.x, o.y - me.y});
+					float theirEdge = vlen({o.x - c.x, o.y - c.y}) / R;
+					float nearHazard = 0.0f;
+					hazardPush(w, {o.x, o.y}, w.sizeOf(j), nearHazard);
+					float score = (1.0f / (dj + 0.5f) + (theirEdge + 0.6f * nearHazard) * per.aggression) *
+					                  targetBias(w, i, j) +
+					              a.rng.unit() * per.chaos * 0.5f;
+					if (score > bestScore) {
+						bestScore = score;
+						a.target = j;
+					}
+				}
+			}
+			target = a.target;
+			break;
+		}
+
+		if (target >= 0 && w.active(target) && a.goal != Goal::Guard && a.goal != Goal::Lurk) {
+			const Body& t = w.body(target);
+			const b2Vec2 tp = {t.x, t.y};
+			b2Vec2 out = outDir(w, target, c, R);
+			const b2Vec2 toT = vsub(tp, p);
+			const float dt = vlen(toT);
+			const float lined = dot(vnorm(toT), out);
+			// Get into position: between them and the centre, close enough to strike.
+			const b2Vec2 spot = vsub(tp, vmul(out, w.sizeOf(i) + w.sizeOf(target) + 0.5f));
 			const b2Vec2 toSpot = vsub(spot, p);
 			const float arrive = clampf(vlen(toSpot) / 0.8f, 0.3f, 1.0f);
 			desired = vmul(vnorm(toSpot), speed * arrive);
@@ -366,15 +577,18 @@ public:
 				desired = vadd(desired, vmul(around, speed * 0.6f));
 			}
 		}
+		if (target >= 0 && w.active(target) && strikeAt(w, i, target, c, R, edge, eager)) return;
+
 		// Edge danger: careful ones come back sooner and harder.
 		const float danger = clampf((edge - 0.5f + 0.15f * per.caution) / 0.35f, 0.0f, 1.0f);
 		desired = vadd(desired, vmul(vnorm(toCenter), danger * (0.6f + per.caution) * speed * 1.4f));
 		if (danger > 0.6f) strength = 2.0f;
 		// Keep clear of the spinner's sweep and the bumpers myself.
 		desired = vadd(desired, vmul(hazardRepel(w, i), speed * (0.8f + 0.8f * per.caution)));
-		// A little restlessness.
+		// A little restlessness, and the chaotic's bursts.
 		b2Vec2 perp = vnorm({-(p.y - c.y), p.x - c.x});
 		desired = vadd(desired, vmul(perp, a.wander * per.chaos * 0.6f));
+		desired = vadd(desired, chaoticBurst(w, i, speed, vmul(vnorm(toCenter), 0.6f)));
 		b2Vec2 heading = vnorm(desired);
 		if (vlen(heading) > 0.5f) desired = vadd(desired, avoidance(w, i, heading, speed, false));
 		w.want(i, vclamp(desired, speed * 1.1f), strength);
@@ -406,6 +620,53 @@ public:
 	}
 
 private:
+	// Where a hit on j should send it: off the nearest edge, or into the spinner or a bumper when
+	// it stands next to one.
+	static b2Vec2 outDir(const World& w, int j, b2Vec2 c, float R) {
+		const b2Vec2 tp = {w.body(j).x, w.body(j).y};
+		float nearHazard = 0.0f;
+		const b2Vec2 intoHazard = hazardPush(w, tp, w.sizeOf(j), nearHazard);
+		const float theirEdge = vlen(vsub(tp, c)) / R;
+		b2Vec2 out = vnorm(vsub(tp, c));
+		if (nearHazard > 0.0f)
+			out = vnorm(vadd(vmul(out, 0.3f + theirEdge * theirEdge), vmul(intoHazard, 1.2f * nearHazard)));
+		if (vlen(out) < 0.5f) out = vnorm(vsub(tp, c));
+		if (vlen(out) < 0.5f) out = {1.0f, 0.0f};
+		return out;
+	}
+
+	// Picks the blow for a target in range: a sumo push when touching, a shoulder check from
+	// close, and only now and then a dash, mostly to finish off someone at the edge.
+	static bool strikeAt(World& w, int i, int t, b2Vec2 c, float R, float edge, float eager) {
+		Brain& a = w.brain(i);
+		const Personality& per = a.personality;
+		const b2Vec2 p = {w.body(i).x, w.body(i).y};
+		const b2Vec2 tp = {w.body(t).x, w.body(t).y};
+		const b2Vec2 toT = vsub(tp, p);
+		const float dt = vlen(toT);
+		const float gap = dt - w.sizeOf(i) - w.sizeOf(t);
+		const float lined = dot(vnorm(toT), outDir(w, t, c, R));
+		const float theirEdge = vlen(vsub(tp, c)) / R;
+		if (gap < 0.3f && lined > 0.1f && canPush(w, i) && a.rng.unit() < (0.03f + 0.07f * per.aggression) * eager) {
+			startPush(w, i, t);
+			runManoeuvre(w, i);
+			return true;
+		}
+		if (gap < 0.6f && lined > -0.2f && canShove(w, i) && a.rng.unit() < (0.015f + 0.035f * per.aggression) * eager) {
+			startShove(w, i, t);
+			runManoeuvre(w, i);
+			return true;
+		}
+		const bool finisher = theirEdge > 0.62f || a.goal == Goal::Revenge;
+		if (finisher && canCharge(w, i) && dt < 2.6f && edge < 0.75f && lined > 0.55f &&
+		    a.rng.unit() < (0.006f + 0.022f * per.aggression) * eager) {
+			startCharge(w, i, t);
+			runManoeuvre(w, i);
+			return true;
+		}
+		return false;
+	}
+
 	// Direction from a body at p (radius r) into the nearest spinner/bumper, with closeness 0..1
 	// (1 = touching it, 0 = 1.2 m or more away).
 	static b2Vec2 hazardPush(const World& w, b2Vec2 p, float r, float& closeness) {

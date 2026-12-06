@@ -1,6 +1,6 @@
 extends Screen
-## Permissão negada (galeria): explains why it matters, teaches the 3 steps and offers sharing
-## without the gallery. params: path (the exported file, optional)
+## Permissão negada (galeria): explains why it matters and teaches the 3 steps.
+## params: path (the exported file, optional)
 
 const STEPS := ["Toque em Abrir ajustes", "Permissões › Fotos e vídeos", "Escolha Permitir"]
 
@@ -38,22 +38,7 @@ func build() -> void:
 		h.add_child(sl)
 		steps.add_child(h)
 	body.add_child(UI.card(steps))
-	body.add_child(UI.secondary("Compartilhar direto, sem galeria", _share, "share"))
 	set_bottom([UI.primary("Abrir ajustes do celular", _open_settings, "gear")])
-
-
-func _path() -> String:
-	var p := str(params.get("path", ""))
-	if p == "":
-		p = ProjectSettings.globalize_path("user://exports")
-	return p
-
-
-func _share() -> void:
-	if OS.get_name() == "Android" or OS.get_name() == "iOS":
-		toast("O compartilhamento direto chega na próxima versão.")
-	else:
-		OS.shell_show_in_file_manager(_path())
 
 
 func _open_settings() -> void:

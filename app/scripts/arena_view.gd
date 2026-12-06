@@ -23,23 +23,17 @@ var hit_until := {}       # competitor -> time (s) until "scared" face
 var gone_at := {}         # competitor -> time it fell off (for the fall animation)
 var finished_at := {}     # competitor -> {time, from} for the walk to the podium (race modes)
 var texts: Array = []     # {text, pos (m), age, life, color, size}
-var bubbles := {}         # competitor -> {text, age, life}
+var emotes := {}          # competitor -> {kind, age, life}: little signs over the head, no text
 var time := 0.0
 var manual_clock := false  # true while exporting: the exporter advances time one video frame at a time
 
 var _font: Font
 var _display: Font
-var _bubble_style: StyleBoxFlat
 
 
 func _ready() -> void:
 	_font = RB.text_font(900)
 	_display = RB.display_font()
-	_bubble_style = StyleBoxFlat.new()
-	_bubble_style.bg_color = Color.WHITE
-	_bubble_style.set_corner_radius_all(18)
-	_bubble_style.border_color = INK
-	_bubble_style.set_border_width_all(3)
 
 
 func setup(cfg: Dictionary) -> void:
@@ -53,8 +47,10 @@ func push_text(text: String, pos_m: Vector2, color: Color, size := 46, life := 1
 	texts.append({"text": text, "pos": pos_m, "age": 0.0, "life": life, "color": color, "size": size})
 
 
-func say(i: int, text: String, life := 1.6) -> void:
-	bubbles[i] = {"text": text, "age": 0.0, "life": life}
+## Shows a sign over a competitor's head: "anger", "heart", "sweat", "star", "tear", "shock".
+## Reactions stay wordless (faces, signs, sound), as the design asks.
+func emote(i: int, kind: String, life := 1.2) -> void:
+	emotes[i] = {"kind": kind, "age": 0.0, "life": life}
 
 
 func competitor_pos(i: int) -> Vector2:
@@ -86,10 +82,10 @@ func advance(delta: float) -> void:
 	for t in texts:
 		t["age"] += delta
 	texts = texts.filter(func(t): return t["age"] < t["life"])
-	for k in bubbles.keys():
-		bubbles[k]["age"] += delta
-		if bubbles[k]["age"] >= bubbles[k]["life"]:
-			bubbles.erase(k)
+	for k in emotes.keys():
+		emotes[k]["age"] += delta
+		if emotes[k]["age"] >= emotes[k]["life"]:
+			emotes.erase(k)
 	queue_redraw()
 
 
@@ -221,9 +217,9 @@ func _draw_competitors() -> void:
 	order.sort_custom(func(a, b): return _status(a) == SimC.Status.ELIMINATED and _status(b) != SimC.Status.ELIMINATED)
 	for i in order:
 		_draw_competitor(i, comps[i])
-	for i in bubbles.keys():
-		if i < n:
-			_draw_bubble(i)
+	for i in emotes.keys():
+		if i < n and _status(i) == SimC.Status.ACTIVE:
+			_draw_emote(i)
 
 
 func _status(i: int) -> int:
@@ -254,16 +250,20 @@ func _draw_competitor(i: int, def: Dictionary) -> void:
 		fade = 1.0 - t
 		r *= scale_k
 
+	# The face comes from the engine's social brain (what it wants, what just happened to it).
 	var expr := "neutral"
-	var aggression: float = def.get("personality", {}).get("aggression", 0.5)
+	var face := int(curr[k + SimC.F_FACE]) if curr.size() > k + SimC.F_FACE else 0
 	if status == SimC.Status.FINISHED or place == 1:
 		expr = "happy"
 	elif status == SimC.Status.ELIMINATED:
 		expr = "sad"
 	elif hit_until.get(i, 0.0) > time:
 		expr = "scared"
-	elif aggression > 0.6 and vel.length() > 2.0:
-		expr = "angry"
+	else:
+		expr = ["neutral", "angry", "scared", "happy", "sad"][clampi(face, 0, 4)]
+	# Showing off: a little bounce in place.
+	if status == SimC.Status.ACTIVE and curr.size() > k + SimC.F_GOAL and int(curr[k + SimC.F_GOAL]) == SimC.Goal.POSE:
+		r *= 1.0 + 0.1 * absf(sin(time * 11.0))
 	# Rebuliço look: the same art as the app's avatars (shape, Berinjela outline, six faces),
 	# kept upright so the face always reads.
 	var look: String = def.get("look", {"box": "quadrado", "triangle": "triangulo"}.get(def.get("shape", "circle"), "circulo"))
@@ -359,23 +359,47 @@ func _draw_crown(c: Vector2, r: float) -> void:
 	draw_polyline(pts, INK, 3.0, true)
 
 
-func _draw_bubble(i: int) -> void:
-	var b: Dictionary = bubbles[i]
-	var text: String = b["text"]
-	var size := 36
-	var p := competitor_pos(i) * ppm
+func _draw_emote(i: int) -> void:
+	var e: Dictionary = emotes[i]
 	var r: float = config["competitors"][i].get("size", 0.45) * ppm
-	var ts := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
-	var rect := Rect2(p.x - ts.x * 0.5 - 18, p.y - r * 1.6 - ts.y - 30, ts.x + 36, ts.y + 20)
-	var view_w: float = config["arena"]["width"] * ppm
-	rect.position.x = clampf(rect.position.x, 4.0, view_w - rect.size.x - 4.0)
-	var pop := minf(b["age"] / 0.12, 1.0)
-	if pop < 1.0:
-		rect = rect.grow((pop - 1.0) * 20.0)
-	_bubble_style.draw(get_canvas_item(), rect)
-	var tip := PackedVector2Array([Vector2(p.x - 10, rect.end.y - 2), Vector2(p.x + 10, rect.end.y - 2), Vector2(p.x, rect.end.y + 16)])
-	draw_colored_polygon(tip, Color.WHITE)
-	draw_string(_font, Vector2(rect.position.x + 18, rect.end.y - 18), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, INK)
+	var age: float = e["age"]
+	var pop := minf(age / 0.12, 1.0)
+	var fade := clampf((e["life"] - age) / 0.25, 0.0, 1.0)
+	var s := r * 1.0 * (0.6 + 0.4 * pop) * (1.0 + 0.06 * sin(age * 14.0))
+	var c := competitor_pos(i) * ppm + Vector2(r * 0.95, -r * 1.45 - age * 8.0)
+	var a := fade
+	match str(e["kind"]):
+		"anger":  # the cross-shaped vein
+			var red := Color("#e5484d", a)
+			for k in range(4):
+				var ang := k * PI * 0.5 + PI * 0.25
+				var d := Vector2.from_angle(ang)
+				draw_arc(c + d * s * 0.62, s * 0.42, ang + PI * 0.62, ang + PI * 1.38, 10, red, maxf(3.0, s * 0.2), true)
+		"heart":
+			var pink := Color("#ff5fa2", a)
+			draw_circle(c + Vector2(-s * 0.3, -s * 0.1), s * 0.36, pink)
+			draw_circle(c + Vector2(s * 0.3, -s * 0.1), s * 0.36, pink)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.64, 0), c + Vector2(s * 0.64, 0), c + Vector2(0, s * 0.75)]), pink)
+		"sweat", "tear":
+			var blue := Color("#3e9bfa", a)
+			var at := c if e["kind"] == "sweat" else competitor_pos(i) * ppm + Vector2(r * 0.35, -r * 0.05 + age * 18.0)
+			var k2 := s * (1.0 if e["kind"] == "sweat" else 0.55)
+			draw_circle(at + Vector2(0, k2 * 0.25), k2 * 0.38, blue)
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-k2 * 0.36, k2 * 0.18), at + Vector2(k2 * 0.36, k2 * 0.18), at + Vector2(0, -k2 * 0.55)]), blue)
+		"star":
+			var pts := PackedVector2Array()
+			for k in range(10):
+				var ang := -PI * 0.5 + k * PI / 5.0 + age * 3.0
+				pts.append(c + Vector2.from_angle(ang) * (s * 0.8 if k % 2 == 0 else s * 0.34))
+			draw_colored_polygon(pts, Color("#FFC531", a))
+			pts.append(pts[0])
+			draw_polyline(pts, Color(INK, a), 2.5, true)
+		"shock":
+			var y := Color("#FFC531", a)
+			for k in range(3):
+				var ang := -PI * 0.5 + (k - 1) * 0.55
+				var d := Vector2.from_angle(ang)
+				draw_line(c + d * s * 0.2, c + d * s * 0.95, y, maxf(3.0, s * 0.18), true)
 
 
 func _draw_texts() -> void:

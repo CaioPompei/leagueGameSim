@@ -9,7 +9,7 @@ namespace arena {
 
 // Bump whenever simulation behaviour changes. Stored in every match so old replays can be
 // reproduced by the matching engine build.
-constexpr uint32_t kEngineVersion = 4;
+constexpr uint32_t kEngineVersion = 5;
 
 constexpr int kTicksPerSecond = 60;
 constexpr float kDt = 1.0f / static_cast<float>(kTicksPerSecond);
@@ -31,8 +31,10 @@ struct Personality {
 	float greed = 0.5f;      // 0..1: appetite for items and points (collect modes, V2)
 };
 
-// Hook for seasons (memory, opinions, mood). Carried with the competitor but not read by the MVP
-// simulation, so it never changes a match yet. Open-ended traits live in `traits`, sorted by name.
+// Who the competitor is. Since engine v5 the archetype picks its behaviour rules (the bully hunts
+// the weak, the loyal guards a friend...) and the traits tune how strongly they apply. Unknown
+// archetypes and missing traits fall back to defaults. Open-ended traits live in `traits`, sorted
+// by name: ego, grudge, loyalty, empathy, cunning, volatility are read; others are kept.
 struct Character {
 	std::string archetype;
 	std::vector<std::pair<std::string, float>> traits; // ego, grudge, loyalty, expressiveness...
@@ -126,6 +128,23 @@ enum class Phase : uint8_t { Countdown = 0, Running = 1, Green = 2, Red = 3, Cel
 
 enum class Status : uint8_t { Active = 0, Finished = 1, Eliminated = 2 };
 
+// What a competitor's face shows, decided by its brain (goal, mood, what just happened to it).
+// Purely for display: nothing in the simulation reads it back.
+enum class Face : uint8_t { Neutral = 0, Angry = 1, Scared = 2, Happy = 3, Sad = 4 };
+
+// What a competitor is trying to do right now (engine v5 social brain). For display and stats.
+enum class Goal : uint8_t {
+	Objective = 0, // the mode's own aim: race to the line, hold the platform
+	Hunt = 1,      // goes after a chosen victim (the weak for a bully, the strong for the proud)
+	Revenge = 2,   // goes after whoever wronged it
+	Guard = 3,     // sticks with its friend and fends off whoever threatens it
+	Lurk = 4,      // circles a fight and strikes whoever comes out of it off balance
+	Separate = 5,  // steps between two who are fighting
+	Flee = 6,      // keeps away from the crowd
+	Pose = 7,      // stops to show off
+	Mourn = 8,     // stops, its friend is out
+};
+
 struct CompetitorState {
 	float x = 0, y = 0, angle = 0;
 	float vx = 0, vy = 0;
@@ -133,6 +152,9 @@ struct CompetitorState {
 	bool frozen = false;
 	int place = 0; // 1 = winner, 0 = not decided
 	uint32_t lastHitTick = 0;
+	Face face = Face::Neutral;
+	Goal goal = Goal::Objective;
+	int goalTarget = -1; // competitor the goal is about, -1 if none
 };
 
 struct ObstacleState {
@@ -155,6 +177,17 @@ enum class EventType : uint8_t {
 	Shove = 11,      // a lunges at b from close range; value = lunge speed (m/s)
 	Block = 12,      // a braced and b's dash bounced off it; value = impact speed (m/s)
 	Feint = 13,      // a broke off a dash wind-up at b on purpose
+	// engine v5: how competitors deal with each other
+	Push = 14,       // a plants itself against b and drives it (sumo push)
+	Grudge = 15,     // a turns to go after b, who wronged it
+	Protect = 16,    // a steps in for its friend b; extra = the one it fends off
+	Separate = 17,   // a steps between b and extra, who are fighting
+	Taunt = 18,      // a stops to show off (after knocking b out, or passing the leader)
+	Panic = 19,      // a is cornered and bursts out at b
+	Mourn = 20,      // a's friend b is out
+	Betray = 21,     // a turns on b, its ally until now
+	Befriend = 22,   // a takes b as its friend for the match
+	Spare = 23,      // a backs off from b (the bully who was knocked by someone smaller)
 };
 
 struct Event {

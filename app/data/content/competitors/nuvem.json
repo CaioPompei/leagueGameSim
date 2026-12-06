@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "nuvem",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Nuvem",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.15,
-    "caution": 0.5,
-    "reaction": 0.6,
-    "chaos": 0.8,
+    "aggression": 0.5,
+    "caution": 0.15,
+    "reaction": 0.5,
+    "chaos": 1,
     "greed": 0.3
   },
   "character": {
-    "archetype": "caotico"
+    "archetype": "chaotic"
   }
 }

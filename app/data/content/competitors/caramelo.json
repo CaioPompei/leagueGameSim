@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "caramelo",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Caramelo",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.6,
-    "caution": 0.45,
-    "reaction": 0.5,
-    "chaos": 0.3,
+    "aggression": 0.48,
+    "caution": 0.47,
+    "reaction": 0.37,
+    "chaos": 0.13,
     "greed": 0.5
   },
   "character": {
-    "archetype": "equilibrado"
+    "archetype": "vengeful"
   }
 }

@@ -110,7 +110,7 @@ func seek(t: float) -> void:
 	match_node.view.prev = PackedFloat32Array()
 	match_node.view.curr = sim.get_competitor_states()
 	match_node.view.texts.clear()
-	match_node.view.bubbles.clear()
+	match_node.view.emotes.clear()
 	match_node.paused = keep_paused
 	match_node._advance(0.0)
 

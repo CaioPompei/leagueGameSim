@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "jabuti",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Jabuti",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.2,
-    "caution": 0.8,
-    "reaction": 0.5,
-    "chaos": 0.15,
+    "aggression": 0.1,
+    "caution": 0.5,
+    "reaction": 0.3,
+    "chaos": 0.2,
     "greed": 0.2
   },
   "character": {
-    "archetype": "tanque"
+    "archetype": "peacemaker"
   }
 }

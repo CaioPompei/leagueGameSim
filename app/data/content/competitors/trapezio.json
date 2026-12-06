@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "trapezio",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Trapézio",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.5,
-    "caution": 0.5,
-    "reaction": 0.5,
-    "chaos": 0.5,
+    "aggression": 0.45,
+    "caution": 0.6,
+    "reaction": 0.2,
+    "chaos": 0.15,
     "greed": 0.6
   },
   "character": {
-    "archetype": "oportunista"
+    "archetype": "opportunist"
   }
 }

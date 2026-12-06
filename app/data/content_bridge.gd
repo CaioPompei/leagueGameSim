@@ -57,6 +57,8 @@ static func competitor_to_doc(c: Dictionary, version: int, author: String) -> Di
 			"greed": snappedf(float(pe.get("greed", 0.5)), 0.01),
 		},
 	}
+	if str(c.get("archetype", "")) != "":
+		doc["character"] = {"archetype": str(c["archetype"])}
 	return doc
 
 
@@ -82,6 +84,7 @@ static func doc_to_competitor(doc: Dictionary) -> Dictionary:
 			"greed": float(pe.get("greed", 0.5)), "reaction": 1.0 - float(pe.get("reaction", 0.5)),
 			"chaos": float(pe.get("chaos", 0.3)),
 		},
+		"archetype": str(doc.get("character", {}).get("archetype", "")),
 	}
 
 

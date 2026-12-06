@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "dona-gota",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Dona Gota",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.35,
-    "caution": 0.7,
-    "reaction": 0.4,
+    "aggression": 0.15,
+    "caution": 0.9,
+    "reaction": 0.25,
     "chaos": 0.2,
     "greed": 0.4
   },
   "character": {
-    "archetype": "cauteloso"
+    "archetype": "coward"
   }
 }

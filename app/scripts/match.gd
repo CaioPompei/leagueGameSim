@@ -13,9 +13,19 @@ const SIDE_MARGIN := 60.0
 ## Emitted instead of showing the results card when the match is embedded in an app screen.
 signal finished(ranking: PackedInt32Array)
 
-const LEAD_LINES := ["Tô na frente!", "Me pega se puder!", "Tchau!", "Sai da frente!"]
-const DASH_LINES := ["Lá vou eu!", "Sai da frente!", "Segura essa!", "Vem cá!"]
 const HIT_WORDS := ["POW!", "BAM!", "TUM!", "PLOFT!"]
+
+## Opening hook (see _hook_question): one open question in the phase sticker during the countdown,
+## answered only by the winner, so whoever scrolls past knows at once what to watch for. "JÁ!" is
+## small, short and sits above the arena's middle, so the first moves and hits are not covered.
+const HOOK_QUESTIONS := {
+	"race": "Quem chega primeiro?",
+	"last_standing": "Quem fica de pé?",
+	"red_light": "Quem chega sem congelar?",
+}
+const GO_FLASH_SECONDS := 0.4
+const COUNT_FONT := 240
+const GO_FONT := 130
 
 var sim: RefCounted
 var cfg: Dictionary
@@ -100,7 +110,7 @@ func _start() -> void:
 	view.gone_at.clear()
 	view.finished_at.clear()
 	view.texts.clear()
-	view.bubbles.clear()
+	view.emotes.clear()
 	fx.clear()
 	fx_clock = 0.0
 	go_done = false
@@ -194,7 +204,7 @@ func skip_to_end() -> void:
 	view.prev = PackedFloat32Array()
 	view.curr = sim.get_competitor_states()
 	view.texts.clear()
-	view.bubbles.clear()
+	view.emotes.clear()
 	acc = 0.0
 	_advance(0.0)
 
@@ -213,7 +223,7 @@ func _process_events() -> void:
 			SimC.Ev.PHASE_CHANGE:
 				var p := int(e["extra"])
 				if p == SimC.Phase.RUNNING or p == SimC.Phase.GREEN:
-					go_flash = 0.7
+					go_flash = GO_FLASH_SECONDS
 				if p == SimC.Phase.RUNNING or (p == SimC.Phase.GREEN and not go_done):
 					go_done = true
 					fx.spawn_confetti(tick, _arena_center(), 40, FxLayer.CONFETTI_COLORS, 1.4, 0.8)
@@ -247,8 +257,7 @@ func _process_events() -> void:
 			SimC.Ev.FROZEN:
 				fx.spawn_freeze(tick, _tick_pos(a), a)
 				view.push_text("CONGELOU!", view.competitor_pos(a), Color("#8fd8ff"), 52, 1.2)
-				if _talk():
-					view.say(a, "Ah não…", 1.4)
+				view.emote(a, "sweat", 1.2)
 			SimC.Ev.ELIMINATED:
 				var st: PackedFloat32Array = view.curr
 				var frozen := st.size() > a * SimC.STRIDE + SimC.F_FROZEN and st[a * SimC.STRIDE + SimC.F_FROZEN] > 0.5
@@ -266,8 +275,7 @@ func _process_events() -> void:
 				if place <= 3 and sim.get_phase() != SimC.Phase.CELEBRATION:
 					view.push_text("%dº" % place, view.competitor_pos(a), Color("#ffd23f"), 64, 1.2)
 			SimC.Ev.WINNER:
-				if _talk():
-					view.say(a, "%s venceu!" % comps[a]["name"], 3.5)
+				view.emote(a, "star", 2.5)
 				var wc := Color(comps[a].get("color", "#FFC531"))
 				fx.spawn_confetti(tick, _tick_pos(a), 120, [wc, wc.lightened(0.35), Color("#FFC531"), Color("#FFF7EE")], 2.4, 1.0, a)
 			SimC.Ev.DASH:
@@ -275,10 +283,6 @@ func _process_events() -> void:
 				if b >= 0:
 					dir = _tick_pos(b) - _tick_pos(a)
 				fx.spawn_dash(tick, _tick_pos(a), dir, Color(comps[a].get("color", "#888888")), a)
-				# Speech bubbles only with trash talk on (off by default: reactions show in faces,
-				# voice and movement; whether any short text stays is still being decided).
-				if _talk() and float(e["value"]) > 4.0 and tick % 4 == 0 and not view.bubbles.has(a):
-					view.say(a, DASH_LINES[tick % DASH_LINES.size()], 1.1)
 			SimC.Ev.SHOVE:
 				var sdir := _tick_pos(b) - _tick_pos(a) if b >= 0 else Vector2.UP
 				fx.spawn_dash(tick, _tick_pos(a), sdir, Color(comps[a].get("color", "#888888")).lightened(0.3), a)
@@ -288,14 +292,36 @@ func _process_events() -> void:
 				view.push_text("FIRME!", view.competitor_pos(a), Color("#FFC531"), 50, 0.9)
 			SimC.Ev.FEINT:
 				view.push_text("FINTA!", view.competitor_pos(a), Color("#8fd8ff"), 40, 0.7)
-			SimC.Ev.LEAD_CHANGE:
-				if _talk():
-					view.say(a, LEAD_LINES[int(e["tick"]) % LEAD_LINES.size()], 1.3)
+			# Engine v5: how they deal with each other, shown without words.
+			SimC.Ev.PUSH:
+				var pdir := _tick_pos(b) - _tick_pos(a) if b >= 0 else Vector2.UP
+				fx.spawn_dash(tick, _tick_pos(a), pdir, Color(comps[a].get("color", "#888888")).darkened(0.1), a + 7)
+			SimC.Ev.GRUDGE, SimC.Ev.BETRAY:
+				view.emote(a, "anger", 1.3)
+			SimC.Ev.PROTECT, SimC.Ev.BEFRIEND:
+				view.emote(a, "heart", 1.3)
+			SimC.Ev.SEPARATE, SimC.Ev.SPARE:
+				view.emote(a, "sweat", 1.1)
+			SimC.Ev.TAUNT:
+				view.emote(a, "star", 1.0)
+			SimC.Ev.PANIC:
+				view.emote(a, "shock", 0.8)
+			SimC.Ev.MOURN:
+				view.emote(a, "tear", 0.9)
 
 
-## Speech bubbles are off unless the match turns trash talk on.
-func _talk() -> bool:
-	return bool(cfg.get("trash_talk", false))
+func _hook_question() -> String:
+	return tr(HOOK_QUESTIONS.get(String(cfg["mode"]["kind"]), "Quem vence?"))
+
+
+## The countdown number fills the middle of the arena; "JÁ!" is smaller and sits in its top part.
+func _set_big(text: String, go: bool) -> void:
+	big_label.text = text
+	big_label.label_settings.font_size = GO_FONT if go else COUNT_FONT
+	big_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP if go else VERTICAL_ALIGNMENT_CENTER
+	# Top-aligned, the label starts just inside the arena's top edge.
+	big_label.offset_top = maxf(HEADER_H + top_inset, arena_holder.position.y + 24.0) if go else HEADER_H + top_inset
+	big_label.visible = true
 
 
 ## Position on the event's own tick (no interpolation), so effects spawn at the same spot in the
@@ -322,7 +348,7 @@ func _refresh_overlay() -> void:
 	var elapsed := float(sim.get_tick()) / SimC.TICKS_PER_SECOND - float(cfg["mode"].get("countdown", 2.0))
 	match phase:
 		SimC.Phase.COUNTDOWN:
-			text = "Preparar…"
+			text = _hook_question()
 			bg = RB.ALGODAO
 		SimC.Phase.GREEN:
 			text = "Sinal verde: corre!"
@@ -350,11 +376,9 @@ func _refresh_overlay() -> void:
 	sb.bg_color = bg
 
 	if phase == SimC.Phase.COUNTDOWN:
-		big_label.text = str(int(ceil(left)))
-		big_label.visible = true
+		_set_big(str(int(ceil(left))), false)
 	elif go_flash > 0.0:
-		big_label.text = "JÁ!"
-		big_label.visible = true
+		_set_big("JÁ!", true)
 	else:
 		big_label.visible = false
 

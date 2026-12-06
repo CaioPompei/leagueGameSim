@@ -200,6 +200,7 @@ void buildWorld(World& w) {
 	if (w.cfg.arena.walls) buildWalls(w);
 	buildObstacles(w);
 	buildCompetitors(w);
+	setupSocial(w);
 
 	w.nextBottomPlace = w.count();
 	w.phase = Phase::Countdown;
@@ -258,6 +259,7 @@ void eliminate(World& w, int i, bool frozen) {
 	}
 	b.vx = b.vy = 0.0f;
 	w.emit(EventType::Eliminated, i, -1, 0.0f, c.place);
+	noteEliminated(w, i);
 	declareWinnerIfPlaced(w);
 }
 
@@ -319,8 +321,15 @@ void phaseSystem(World& w) {
 
 void brainSystem(World& w) {
 	if (!w.cfg.mode.aiEnabled || !w.playing()) return;
+	if (!w.friendsPicked) {
+		w.friendsPicked = true;
+		pickFriends(w);
+	}
 	for (int i = 0; i < w.count(); ++i)
-		if (w.active(i)) w.rules->think(w, i);
+		if (w.active(i)) {
+			socialTick(w, i);
+			w.rules->think(w, i);
+		}
 }
 
 // Competitors hold still during the countdown and the celebration.
@@ -378,7 +387,10 @@ void physicsSystem(World& w) {
 			// extra bits: 1 = a was dashing, 2 = b was dashing, 4 = a was shoving, 8 = b was shoving
 			int dashes = (w.brain(ca).action == Action::Dash ? 1 : 0) | (w.brain(cb).action == Action::Dash ? 2 : 0) |
 			             (lunging(w.brain(ca)) ? 4 : 0) | (lunging(w.brain(cb)) ? 8 : 0);
-			if (h.approachSpeed >= 1.2f && w.playing()) onImpact(w, ca, cb, h.normal, h.approachSpeed);
+			if (h.approachSpeed >= 1.2f && w.playing()) {
+				onImpact(w, ca, cb, h.normal, h.approachSpeed);
+				if (dashes == 0) noteBump(w, ca, cb, h.approachSpeed);
+			}
 			if (h.approachSpeed >= 1.5f) {
 				w.emit(EventType::Collision, ca, cb, h.approachSpeed, dashes);
 				w.contestant(ca).lastHitTick = w.tick;

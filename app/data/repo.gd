@@ -8,7 +8,7 @@ extends Node
 ## contract.
 ##
 ## Competitor: {id, version, name, shape, color, attrs{speed, weight, size, bounce, friction, accel},
-##   personality{aggression, caution, greed, reaction, chaos}, uses, favorite, builtin, photo?}
+##   personality{aggression, caution, greed, reaction, chaos}, archetype, uses, favorite, builtin, photo?}
 ##   every attr/trait is 0..1; for "reaction" 1 means fast.
 ## Mode: {id, name, kind, tagline, duration, icon, needs[], params[]}
 ## Arena: {id, version, name, floor, features[], modes[], arena{width, height, view, walls, obstacles[]},

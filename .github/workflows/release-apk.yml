@@ -154,6 +154,7 @@ jobs:
         run: |
           sed -i "s/^version\/code=.*/version\/code=${{ steps.version.outputs.code }}/" app/export_presets.cfg
           sed -i "s/^version\/name=.*/version\/name=\"${{ steps.version.outputs.name }}\"/" app/export_presets.cfg
+          sed -i "s/^config\/version=.*/config\/version=\"${{ steps.version.outputs.name }}\"/" app/project.godot
 
       - name: Export APK
         env:

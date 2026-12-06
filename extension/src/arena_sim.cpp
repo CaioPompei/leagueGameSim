@@ -5,6 +5,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include <algorithm>
 #include <cstdio>
 
 using namespace godot;
@@ -124,6 +125,16 @@ arena::MatchConfig parse_config(const Dictionary& c) {
 			def.personality.caution = num(p, "caution", def.personality.caution);
 			def.personality.reaction = num(p, "reaction", def.personality.reaction);
 			def.personality.chaos = num(p, "chaos", def.personality.chaos);
+			def.personality.greed = num(p, "greed", def.personality.greed);
+			// Who it is (engine v5 reads the archetype and the traits): {"character": {"archetype",
+			// "traits": {...}}} as resolve_match() gives it, or a bare "archetype" for quick configs.
+			Dictionary ch = sub(d, "character");
+			def.character.archetype = to_std(str(ch, "archetype", str(d, "archetype", "")));
+			Dictionary tr = sub(ch, "traits");
+			Array keys = tr.keys();
+			for (int64_t k = 0; k < keys.size(); ++k)
+				def.character.traits.emplace_back(to_std(String(keys[k])), static_cast<float>(double(tr[keys[k]])));
+			std::sort(def.character.traits.begin(), def.character.traits.end());
 			cfg.competitors.push_back(def);
 		}
 	}
@@ -199,6 +210,9 @@ PackedFloat32Array ArenaSim::get_competitor_states() const {
 		out.set(k++, static_cast<float>(c.status));
 		out.set(k++, c.frozen ? 1.0f : 0.0f);
 		out.set(k++, static_cast<float>(c.place));
+		out.set(k++, static_cast<float>(c.face));
+		out.set(k++, static_cast<float>(c.goal));
+		out.set(k++, static_cast<float>(c.goalTarget));
 	}
 	return out;
 }

@@ -72,6 +72,10 @@ struct Simulation::Impl {
 			s.frozen = c.frozen;
 			s.place = c.place;
 			s.lastHitTick = c.lastHitTick;
+			const detail::Brain& br = w.brain(i);
+			s.face = br.face;
+			s.goal = br.goal;
+			s.goalTarget = br.goalTarget;
 		}
 		obstacleStates.resize(w.obstacleEntities.size());
 		for (size_t j = 0; j < w.obstacleEntities.size(); ++j) {

@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "biscoito",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Biscoito",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.3,
-    "caution": 0.6,
-    "reaction": 0.3,
-    "chaos": 0.3,
+    "aggression": 0.35,
+    "caution": 0.45,
+    "reaction": 0.2,
+    "chaos": 0.2,
     "greed": 0.3
   },
   "character": {
-    "archetype": "cauteloso"
+    "archetype": "loyal"
   }
 }

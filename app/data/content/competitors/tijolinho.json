@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "tijolinho",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Tijolinho",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.65,
-    "caution": 0.55,
-    "reaction": 0.25,
-    "chaos": 0.35,
+    "aggression": 0.28,
+    "caution": 0.52,
+    "reaction": 0.27,
+    "chaos": 0.13,
     "greed": 0.35
   },
   "character": {
-    "archetype": "tanque"
+    "archetype": "loyal"
   }
 }

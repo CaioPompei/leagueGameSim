@@ -44,7 +44,6 @@ func _next() -> void:
 	var c: Dictionary = cases[idx]
 	idx += 1
 	var cfg := Repo.build_config(c["roster"], c["mode"], c["params"], c["arena"], c["seed"])
-	cfg["trash_talk"] = idx % 2 == 0
 	m = MatchScript.new()
 	m.cfg = cfg
 	m.embedded = true
