@@ -365,8 +365,8 @@ func _draw_emote(i: int) -> void:
 	var age: float = e["age"]
 	var pop := minf(age / 0.12, 1.0)
 	var fade := clampf((e["life"] - age) / 0.25, 0.0, 1.0)
-	var s := r * 0.55 * (0.6 + 0.4 * pop) * (1.0 + 0.06 * sin(age * 14.0))
-	var c := competitor_pos(i) * ppm + Vector2(r * 0.8, -r * 1.25 - age * 6.0)
+	var s := r * 1.0 * (0.6 + 0.4 * pop) * (1.0 + 0.06 * sin(age * 14.0))
+	var c := competitor_pos(i) * ppm + Vector2(r * 0.95, -r * 1.45 - age * 8.0)
 	var a := fade
 	match str(e["kind"]):
 		"anger":  # the cross-shaped vein
