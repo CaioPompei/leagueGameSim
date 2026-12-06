@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "pipoca",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Pipoca",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.5,
-    "caution": 0.35,
-    "reaction": 0.4,
-    "chaos": 0.5,
+    "aggression": 0.38,
+    "caution": 0.67,
+    "reaction": 0.27,
+    "chaos": 0.08,
     "greed": 0.45
   },
   "character": {
-    "archetype": "saltitante"
+    "archetype": "opportunist"
   }
 }

@@ -4,14 +4,14 @@ extends RefCounted
 ## so it can later move to JSON files / the cloud without code changes.
 
 const ROSTER := [
-	{"id": "red", "name": "Red", "color": "#e5484d", "personality": {"aggression": 0.85, "caution": 0.25, "reaction": 0.35, "chaos": 0.45}},
-	{"id": "blue", "name": "Blue", "color": "#3e7bfa", "personality": {"aggression": 0.40, "caution": 0.70, "reaction": 0.30, "chaos": 0.20}},
-	{"id": "green", "name": "Green", "color": "#30a46c", "personality": {"aggression": 0.30, "caution": 0.50, "reaction": 0.60, "chaos": 0.30}},
-	{"id": "pink", "name": "Pink", "color": "#f76ab4", "personality": {"aggression": 0.55, "caution": 0.40, "reaction": 0.45, "chaos": 0.65}},
-	{"id": "purple", "name": "Purple", "color": "#8e4ec6", "personality": {"aggression": 0.65, "caution": 0.55, "reaction": 0.25, "chaos": 0.35}},
-	{"id": "orange", "name": "Orange", "color": "#f76b15", "personality": {"aggression": 0.75, "caution": 0.20, "reaction": 0.55, "chaos": 0.55}},
-	{"id": "yellow", "name": "Yellow", "color": "#f5b70a", "personality": {"aggression": 0.20, "caution": 0.80, "reaction": 0.50, "chaos": 0.15}},
-	{"id": "cyan", "name": "Cyan", "color": "#00a2c7", "personality": {"aggression": 0.50, "caution": 0.35, "reaction": 0.40, "chaos": 0.50}},
+	{"id": "red", "archetype": "bully", "name": "Red", "color": "#e5484d", "personality": {"aggression": 0.85, "caution": 0.25, "reaction": 0.35, "chaos": 0.45}},
+	{"id": "blue", "archetype": "opportunist", "name": "Blue", "color": "#3e7bfa", "personality": {"aggression": 0.40, "caution": 0.70, "reaction": 0.30, "chaos": 0.20}},
+	{"id": "green", "archetype": "loyal", "name": "Green", "color": "#30a46c", "personality": {"aggression": 0.30, "caution": 0.50, "reaction": 0.60, "chaos": 0.30}},
+	{"id": "pink", "archetype": "proud", "name": "Pink", "color": "#f76ab4", "personality": {"aggression": 0.55, "caution": 0.40, "reaction": 0.45, "chaos": 0.65}},
+	{"id": "purple", "archetype": "peacemaker", "name": "Purple", "color": "#8e4ec6", "personality": {"aggression": 0.65, "caution": 0.55, "reaction": 0.25, "chaos": 0.35}},
+	{"id": "orange", "archetype": "vengeful", "name": "Orange", "color": "#f76b15", "personality": {"aggression": 0.75, "caution": 0.20, "reaction": 0.55, "chaos": 0.55}},
+	{"id": "yellow", "archetype": "coward", "name": "Yellow", "color": "#f5b70a", "personality": {"aggression": 0.20, "caution": 0.80, "reaction": 0.50, "chaos": 0.15}},
+	{"id": "cyan", "archetype": "chaotic", "name": "Cyan", "color": "#00a2c7", "personality": {"aggression": 0.50, "caution": 0.35, "reaction": 0.40, "chaos": 0.50}},
 ]
 
 const SHAPES := ["circle", "box", "triangle"]

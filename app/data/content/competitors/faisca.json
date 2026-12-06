@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "faisca",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Faísca",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.85,
-    "caution": 0.15,
-    "reaction": 0.15,
-    "chaos": 0.6,
+    "aggression": 0.78,
+    "caution": 0.32,
+    "reaction": 0.42,
+    "chaos": 0.23,
     "greed": 0.7
   },
   "character": {
-    "archetype": "velocista"
+    "archetype": "bully"
   }
 }

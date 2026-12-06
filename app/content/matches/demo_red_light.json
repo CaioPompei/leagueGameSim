@@ -6,7 +6,7 @@
   "version": 1,
   "authorId": "builtin",
   "name": "Demo red light",
-  "engineVersion": 4,
+  "engineVersion": 5,
   "seed": 12345,
   "mode": "red_light@1",
   "arena": "campo_aberto@1",

@@ -64,6 +64,20 @@ void startShove(World& w, int i, int target) {
 	a.shoveCooldown = secondsToTicks(0.9f + 0.9f * (1.0f - a.personality.aggression)) + a.rng.rangeInt(0, 20);
 }
 
+bool canPush(const World& w, int i) { return canShove(w, i); }
+
+void startPush(World& w, int i, int target) {
+	Brain& a = w.brain(i);
+	a.action = Action::Push;
+	a.actionTicks = secondsToTicks(0.7f + 0.7f * a.personality.aggression);
+	a.shoveTarget = target;
+	a.pushTicks = 0;
+	a.pushGap = 0;
+	a.shoveCooldown = secondsToTicks(1.2f + 1.0f * (1.0f - a.personality.aggression)) + a.rng.rangeInt(0, 20);
+	w.emit(EventType::Push, i, target);
+	noteAttack(w, i, target, 0.45f);
+}
+
 void startBrace(World& w, int i, int ticks) {
 	Brain& a = w.brain(i);
 	a.action = Action::Brace;
@@ -187,6 +201,26 @@ bool runManoeuvre(World& w, int i) {
 		if (--a.actionTicks <= 0) a.action = Action::Cruise;
 		return true;
 	}
+
+	case Action::Push: {
+		const int t = a.shoveTarget;
+		if (t < 0 || !w.active(t) || --a.actionTicks <= 0) {
+			a.action = Action::Recover;
+			a.actionTicks = 6;
+			return true;
+		}
+		const b2Vec2 to = vsub(pos(w, t), pos(w, i));
+		const float gap = vlen(to) - w.sizeOf(i) - w.sizeOf(t);
+		a.pushGap = gap > 0.25f ? a.pushGap + 1 : 0;
+		if (a.pushGap > 14) { // it slipped away
+			a.action = Action::Recover;
+			a.actionTicks = 4;
+			return true;
+		}
+		// Leans in hard: heavier, stronger bodies win the shoving match.
+		w.want(i, vmul(vnorm(to), st.speed * 1.25f), 3.0f + 1.5f * per.aggression);
+		return true;
+	}
 	}
 	return false;
 }
@@ -240,7 +274,27 @@ bool senseRivals(World& w, int i, const SenseOptions& opt) {
 		a.dodgeIn = -1;
 	}
 
-	// 2. Stuck leaning on someone? Break it up: back off and ram them, or slip to the side.
+	// 2. Someone pushing me? Push back (a sumo clinch) or slip out sideways.
+	if (a.action == Action::Cruise && a.stun <= 0) {
+		for (int j = 0; j < w.count(); ++j) {
+			if (!rivals(w, i, j) || !w.active(j)) continue;
+			const Brain& bj = w.brains.get(w.competitor(j));
+			if (bj.action != Action::Push || bj.shoveTarget != i || bj.pushGap > 0) continue;
+			const float bold = 0.2f + 0.6f * per.aggression - 0.25f * per.caution;
+			if (opt.allowShove && a.shoveCooldown <= 0 && a.rng.unit() < bold) {
+				startPush(w, i, j);
+				return true;
+			}
+			if (opt.allowDodge && a.rng.unit() < 0.05f + 0.1f * (1.0f - per.reaction)) {
+				b2Vec2 away = vnorm(vsub(me, pos(w, j)));
+				startDodge(w, i, vadd(sideOf(away, opt.safeDir, a.side), vmul(opt.safeDir, 0.3f)), 14);
+				return true;
+			}
+			break;
+		}
+	}
+
+	// 3. Stuck leaning on someone? Break it up: push them for real, ram them, or slip aside.
 	int touching = -1;
 	for (int j = 0; j < w.count(); ++j) {
 		if (j == i || !w.active(j)) continue;
@@ -254,12 +308,12 @@ bool senseRivals(World& w, int i, const SenseOptions& opt) {
 	if (touching < 0) {
 		a.pushWith = -1;
 		a.pushTicks = 0;
-		// 3. A rival right next to me: now and then a shoulder check, without waiting to touch.
+		// 4. A rival right next to me: now and then a shoulder check, without waiting to touch.
 		if (opt.allowShove && canShove(w, i)) {
 			int close = -1;
 			float bestGap = 0.55f;
 			for (int j = 0; j < w.count(); ++j) {
-				if (!rivals(w, i, j) || !w.active(j)) continue;
+				if (!rivals(w, i, j) || !w.active(j) || friendly(w, i, j)) continue;
 				float gap = vlen(vsub(pos(w, j), me)) - w.sizeOf(i) - w.sizeOf(j);
 				if (gap < bestGap) {
 					bestGap = gap;
@@ -280,9 +334,10 @@ bool senseRivals(World& w, int i, const SenseOptions& opt) {
 	if (++a.pushTicks < 6 + static_cast<int>(per.caution * 10.0f)) return false;
 	a.pushTicks = 0;
 	// Leaning gets nowhere: knock them off, or slip away.
-	if (opt.allowShove && rivals(w, i, touching) && a.shoveCooldown <= 0 &&
+	if (opt.allowShove && rivals(w, i, touching) && !friendly(w, i, touching) && a.shoveCooldown <= 0 &&
 	    a.rng.unit() < 0.35f + 0.6f * per.aggression) {
-		startShove(w, i, touching);
+		if (opt.allowPush && a.rng.unit() < 0.5f + 0.3f * per.aggression) startPush(w, i, touching);
+		else startShove(w, i, touching);
 		return true;
 	}
 	if (!opt.allowDodge) return false;
@@ -392,6 +447,13 @@ void onImpact(World& w, int ia, int ib, b2Vec2 n, float speed) {
 		b2Body_ApplyLinearImpulseToCenter(ba.id, vmul(n, -ba.mass * kA * shareA), true);
 		A.stun = std::max(A.stun, secondsToTicks(0.06f + 0.07f * kA * shareA));
 	}
+	// Who did what to whom, for grudges and friendships.
+	if (braceB && hitB > 0.0f) noteAttack(w, ib, ia, 0.5f);
+	else if (dashA) noteAttack(w, ia, ib, 1.0f);
+	else if (shoveA) noteAttack(w, ia, ib, 0.6f);
+	if (braceA && hitA > 0.0f) noteAttack(w, ia, ib, 0.5f);
+	else if (dashB) noteAttack(w, ib, ia, 1.0f);
+	else if (shoveB) noteAttack(w, ib, ia, 0.6f);
 	if (dashA || shoveA) {
 		A.action = Action::Recover;
 		A.actionTicks = dashA ? 8 : 5;

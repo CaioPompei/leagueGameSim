@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "pacoca",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Paçoca",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.55,
-    "caution": 0.4,
-    "reaction": 0.45,
-    "chaos": 0.65,
+    "aggression": 0.6,
+    "caution": 0.5,
+    "reaction": 0.3,
+    "chaos": 0.2,
     "greed": 0.5
   },
   "character": {
-    "archetype": "caotico"
+    "archetype": "proud"
   }
 }

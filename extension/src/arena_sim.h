@@ -22,7 +22,7 @@ class ArenaSim : public RefCounted {
 	GDCLASS(ArenaSim, RefCounted)
 
 public:
-	static constexpr int kCompetitorStride = 8; // x, y, angle, vx, vy, status, frozen, place
+	static constexpr int kCompetitorStride = 11; // x, y, angle, vx, vy, status, frozen, place, face, goal, goal target
 	static constexpr int kObstacleStride = 3;   // x, y, angle
 
 	bool setup(const Dictionary& config);

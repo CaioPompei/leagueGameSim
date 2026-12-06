@@ -9,6 +9,7 @@ var config: Dictionary = {}
 var export_benchmark := false   # next export renders a fixed 60 s clip and reports timings
 var export_input := 0           # VideoEncoder input: 0 auto (GPU surface, else CPU), 1 surface, 2 buffer
 var quit_after_export := false
+var use_cast := false           # dev: play the app's own cast (Repo) instead of the test roster
 
 
 func _ready() -> void:
@@ -27,6 +28,8 @@ func _ready() -> void:
 			"bench": export_benchmark = kv[1] == "1"
 			"input": export_input = {"auto": 0, "surface": 1, "buffer": 2}.get(kv[1], 0)
 			"quit": quit_after_export = kv[1] == "1"
+			# godot --path app res://scenes/export.tscn -- --cast=1 --mode=last_standing --seed=7 --count=8
+			"cast": use_cast = kv[1] == "1"
 
 
 func extension_available() -> bool:
@@ -48,6 +51,12 @@ func new_encoder() -> RefCounted:
 
 
 func make_config() -> Dictionary:
+	if use_cast:
+		var ids := []
+		for c in Repo.competitors().slice(0, count):
+			ids.append(c["id"])
+		config = Repo.build_config(ids, mode_id, {}, "", match_seed)
+		return config
 	config = Content.build_config(mode_id, count, match_seed, varied_shapes)
 	return config
 

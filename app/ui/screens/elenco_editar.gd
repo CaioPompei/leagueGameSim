@@ -334,11 +334,50 @@ const TRAITS := [
 	["chaos", "Caos", ["Nenhum", "Um pouco", "Médio", "Bastante", "Total"]],
 ]
 
+## Archetypes: the behaviour rules the engine applies (who it goes after, whom it protects...).
+## Picking one also sets the sliders to its preset; the sliders then tune how strongly. "reaction"
+## here is the UI's (1 = fast). Ids are the engine's (sim-core/src/social.cpp).
+const ARCHETYPES := [
+	["bully", "Valentão", "Caça o mais fraco e se exibe quando derruba alguém.", {"aggression": 0.85, "caution": 0.25, "reaction": 0.65, "chaos": 0.3}],
+	["vengeful", "Vingativo", "Não ataca à toa, mas devolve todo empurrão.", {"aggression": 0.55, "caution": 0.4, "reaction": 0.7, "chaos": 0.2}],
+	["opportunist", "Oportunista", "Ronda as brigas e ataca quem sai delas sem equilíbrio.", {"aggression": 0.45, "caution": 0.6, "reaction": 0.8, "chaos": 0.15}],
+	["loyal", "Leal", "Adota um amigo e protege ele de tudo.", {"aggression": 0.35, "caution": 0.45, "reaction": 0.8, "chaos": 0.2}],
+	["coward", "Covarde esperto", "Foge da confusão e dá o golpe baixo na borda.", {"aggression": 0.15, "caution": 0.9, "reaction": 0.75, "chaos": 0.2}],
+	["chaotic", "Caótico", "Se mexe em rajadas e empurra quem estiver perto.", {"aggression": 0.5, "caution": 0.15, "reaction": 0.5, "chaos": 1.0}],
+	["proud", "Orgulhoso", "Desafia o mais forte e para para fazer pose.", {"aggression": 0.6, "caution": 0.5, "reaction": 0.7, "chaos": 0.2}],
+	["peacemaker", "Pacificador", "Se mete entre quem está brigando. Todos gostam dele.", {"aggression": 0.1, "caution": 0.5, "reaction": 0.7, "chaos": 0.2}],
+]
+
+
 func _build_personality() -> void:
 	_content.add_child(_tab_title("Personalidade", _random_personality))
 	if not _c.has("personality"):
 		_c["personality"] = {}
 	var pe: Dictionary = _c["personality"]
+	_content.add_child(UI.label("Jeito de ser", 15, 900))
+	var chips := UI.chip_flow(8)
+	var current := str(_c.get("archetype", ""))
+	for a in ARCHETYPES:
+		var b := UI.button(a[1], "Chip", "check" if a[0] == current else "")
+		b.toggle_mode = true
+		b.button_pressed = a[0] == current
+		b.tooltip_text = a[2]
+		b.pressed.connect(_pick_archetype.bind(a))
+		chips.add_child(b)
+	var free := UI.button("Livre", "Chip", "check" if current == "" or not _known_archetype(current) else "")
+	free.toggle_mode = true
+	free.button_pressed = current == "" or not _known_archetype(current)
+	free.tooltip_text = "Sem regras próprias: só os números abaixo."
+	free.pressed.connect(func():
+		_push()
+		_c["archetype"] = ""
+		_store()
+		_build_tab())
+	chips.add_child(free)
+	_content.add_child(chips)
+	for a in ARCHETYPES:
+		if a[0] == current:
+			_content.add_child(UI.label(a[2], 14, 700, RB.LILAS))
 	for t in TRAITS:
 		var key: String = t[0]
 		var words: Array = t[2]
@@ -363,8 +402,27 @@ func _random_personality() -> void:
 	_push()
 	for t in TRAITS:
 		_c["personality"][t[0]] = snappedf(randf_range(0.05, 0.95), 0.01)
+	_c["archetype"] = ARCHETYPES[randi() % ARCHETYPES.size()][0]
 	_store()
 	_build_tab()
+
+
+func _pick_archetype(a: Array) -> void:
+	_push()
+	_c["archetype"] = a[0]
+	if not _c.has("personality"):
+		_c["personality"] = {}
+	for k in a[3]:
+		_c["personality"][k] = a[3][k]
+	_store()
+	_build_tab()
+
+
+static func _known_archetype(id: String) -> bool:
+	for a in ARCHETYPES:
+		if a[0] == id:
+			return true
+	return false
 
 
 ## The combination in plain words ("vai empurrar muito e arriscar na borda").

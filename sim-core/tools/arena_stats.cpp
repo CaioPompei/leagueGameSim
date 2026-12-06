@@ -15,6 +15,7 @@
 //   outs           eliminations
 //   leads          lead changes
 //   dash/shove/block/feint  how often each move is used
+//   push..spare     how often each social event happens (engine v5)
 
 #include "arena/content_files.h"
 #include "arena/presets.h"
@@ -58,6 +59,7 @@ bool makeConfig(const char* what, uint64_t seed, const char* folder, MatchConfig
 
 struct Stats {
 	double seconds = 0, hits = 0, hard = 0, maxHit = 0, bumps = 0, pushing = 0, lateral = 0, outs = 0, leads = 0, dash = 0, shove = 0, block = 0, feint = 0;
+	double social[10] = {}; // Push .. Spare (engine v5)
 };
 
 Stats measure(const MatchConfig& cfg, FILE* trace) {
@@ -113,6 +115,7 @@ Stats measure(const MatchConfig& cfg, FILE* trace) {
 		if (e.type == EventType::Shove) s.shove += 1;
 		if (e.type == EventType::Block) s.block += 1;
 		if (e.type == EventType::Feint) s.feint += 1;
+		if (e.type >= EventType::Push && e.type <= EventType::Spare) s.social[static_cast<int>(e.type) - static_cast<int>(EventType::Push)] += 1;
 	}
 	s.seconds = sim.tick() / 60.0;
 	s.pushing = samples > 0 ? contact / samples : 0;
@@ -126,6 +129,40 @@ int main(int argc, char** argv) {
 	if (argc < 2) {
 		std::fprintf(stderr, "usage: %s <mode|match.json> [seeds] [content_folder]\n       %s trace <mode|match.json> <seed> <out.csv> [content_folder]\n", argv[0], argv[0]);
 		return 2;
+	}
+	if (std::strcmp(argv[1], "story") == 0) {
+		// arena_stats story <mode|match.json> <seed> [content_folder]: who did what to whom, and
+		// each competitor's goal every second, to read how the social brain plays out.
+		if (argc < 4) return 2;
+		MatchConfig cfg;
+		if (!makeConfig(argv[2], std::strtoull(argv[3], nullptr, 10), argc > 4 ? argv[4] : "app/content", cfg)) return 1;
+		static const char* evn[] = {"start", "phase", "hit", "bump", "OUT", "frozen", "finish", "WIN", "lead", "end", "dash",
+		                            "shove", "block", "feint", "push", "grudge", "protect", "separate", "taunt", "panic",
+		                            "mourn", "betray", "befriend", "spare"};
+		static const char* gn[] = {"obj", "hunt", "revenge", "guard", "lurk", "separate", "flee", "pose", "mourn"};
+		auto nm = [&](int i) { return i >= 0 && static_cast<size_t>(i) < cfg.competitors.size() ? (cfg.competitors[static_cast<size_t>(i)].name + "/" + cfg.competitors[static_cast<size_t>(i)].character.archetype) : std::string("-"); };
+		Simulation sim(cfg);
+		size_t cursor = 0;
+		while (!sim.done() && sim.tick() < 60u * 120u) {
+			sim.step();
+			const auto& ev = sim.events();
+			for (; cursor < ev.size(); ++cursor) {
+				const Event& e = ev[cursor];
+				if (e.type == EventType::Collision || e.type == EventType::Bump || e.type == EventType::PhaseChange || e.type == EventType::LeadChange) continue;
+				std::printf("%6.2f %-9s %s -> %s%s\n", e.tick / 60.0, evn[static_cast<int>(e.type)], nm(e.a).c_str(), nm(e.b).c_str(),
+				            e.type == EventType::Protect || e.type == EventType::Separate ? (" (vs " + nm(e.extra) + ")").c_str() : "");
+			}
+			if (sim.tick() % 60u == 0u) {
+				std::printf("%6.2f   goals:", sim.tick() / 60.0);
+				const auto& cs = sim.competitors();
+				for (size_t i = 0; i < cs.size(); ++i)
+					if (cs[i].status == Status::Active)
+						std::printf(" %s=%s%s", cfg.competitors[i].name.c_str(), gn[static_cast<int>(cs[i].goal)],
+						            cs[i].goalTarget >= 0 ? ("(" + cfg.competitors[static_cast<size_t>(cs[i].goalTarget)].name + ")").c_str() : "");
+				std::printf("\n");
+			}
+		}
+		return 0;
 	}
 	if (std::strcmp(argv[1], "trace") == 0) {
 		if (argc < 5) return 2;
@@ -158,10 +195,14 @@ int main(int argc, char** argv) {
 		sum.shove += s.shove;
 		sum.block += s.block;
 		sum.feint += s.feint;
+		for (int q = 0; q < 10; ++q) sum.social[q] += s.social[q];
 	}
 	const double k = seeds;
 	std::printf("%-16s seconds=%5.1f hits=%5.1f hard=%5.1f maxHit=%4.1f bumps=%5.1f pushing=%4.2f lateral=%4.2f outs=%4.1f leads=%4.1f | dash=%4.1f shove=%4.1f block=%4.1f feint=%4.1f\n",
 	            argv[1], sum.seconds / k, sum.hits / k, sum.hard / k, sum.maxHit / k, sum.bumps / k, sum.pushing / k,
 	            sum.lateral / k, sum.outs / k, sum.leads / k, sum.dash / k, sum.shove / k, sum.block / k, sum.feint / k);
+	std::printf("%-16s push=%4.1f grudge=%4.1f protect=%4.1f separate=%4.1f taunt=%4.1f panic=%4.1f mourn=%4.1f betray=%4.1f friend=%4.1f spare=%4.1f\n", "",
+	            sum.social[0] / k, sum.social[1] / k, sum.social[2] / k, sum.social[3] / k, sum.social[4] / k,
+	            sum.social[5] / k, sum.social[6] / k, sum.social[7] / k, sum.social[8] / k, sum.social[9] / k);
 	return 0;
 }

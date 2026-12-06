@@ -93,6 +93,20 @@ enum class Action : uint8_t {
 	Dodge = 4,   // sidesteps an incoming dash or breaks a shoving match
 	Shove = 5,   // short shoulder check from close range: leans back, then lunges
 	Brace = 6,   // plants its feet against an incoming dash; the dasher bounces off
+	Push = 7,    // sumo: plants itself against a rival and drives it for a while
+};
+
+// Behaviour rules picked by Character::archetype (see social.cpp). None = numbers only.
+enum class Archetype : uint8_t { None, Bully, Vengeful, Opportunist, Loyal, Coward, Chaotic, Proud, Peacemaker };
+
+// Character traits the social brain reads, 0..1 (defaults come from the archetype).
+struct Traits {
+	float ego = 0.5f;
+	float grudge = 0.5f;     // how much a hit is remembered, and how slowly it fades
+	float loyalty = 0.4f;
+	float empathy = 0.4f;    // reacts to others' trouble: separates, protects
+	float cunning = 0.4f;    // prefers striking the busy and the off-balance
+	float volatility = 0.5f; // how fast the mood flips
 };
 
 struct Brain {
@@ -121,6 +135,30 @@ struct Brain {
 	bool feint = false;          // this windup is a bluff: it breaks off halfway
 	float laneX = -1.0f;         // race: the lane it is heading for (-1 = none yet)
 	int laneIn = 0;              // ticks until it looks for a better lane
+	int pushGap = 0;             // ticks of a push without touching the target
+
+	// ---- engine v5: the social brain (social.cpp). Everything here lives for one match.
+	Archetype arch = Archetype::None;
+	Traits traits;
+	std::vector<float> grudge;   // towards each competitor, 0..1
+	std::vector<float> bond;     // towards each competitor, -1..1 (friends, allies)
+	std::vector<uint8_t> blows;  // peacemaker: blows each competitor dealt nearby
+	int friendIdx = -1;          // the one it guards (loyal) or leans on (opportunist)
+	int spare = -1;              // bully: the smaller one that knocked it; it backs off from them
+	int lastHitBy = -1;          // who hit it last, and when (for knock-outs)
+	uint32_t lastHitAt = 0;
+	Goal goal = Goal::Objective;
+	int goalTarget = -1;
+	int goalOther = -1;
+	int goalTicks = 0;           // ticks left on a timed goal (pose, mourn)
+	int thinkIn = 0;             // ticks until it weighs its goals again
+	Face face = Face::Neutral;
+	int faceTicks = 0;           // a face forced by an event, for this many ticks
+	int burst = 0;               // chaotic: ticks left in a burst / until the next one
+	b2Vec2 burstDir = {0.0f, 0.0f};
+	int posed = 0;               // proud: times it stopped to show off
+	bool betrayed = false;       // opportunist: already turned on its ally
+	bool patienceLost = false;   // peacemaker
 };
 
 // What the brain wants this tick; the steering system turns it into a force (and an optional
@@ -222,6 +260,8 @@ struct World {
 	uint32_t winnerTick = 0;
 	int leaderIdx = -1;
 	bool finished = false;
+	bool friendsPicked = false;
+	bool rareMoment = false; // one rare character moment per match, for the whole cast
 	float finishDir = -1.0f; // -1: finish line is above the spawn line
 
 	Entity create(uint32_t tagBits) {
@@ -237,6 +277,7 @@ struct World {
 	Contestant& contestant(int i) { return contestants.get(competitor(i)); }
 	const Contestant& contestant(int i) const { return contestants.get(competitor(i)); }
 	Brain& brain(int i) { return brains.get(competitor(i)); }
+	const Brain& brain(int i) const { return brains.get(competitor(i)); }
 	Intent& intent(int i) { return intents.get(competitor(i)); }
 	const Stats& stat(int i) const { return stats.get(competitor(i)); }
 	int team(int i) const { return teams.get(competitor(i)).id; }
@@ -293,6 +334,22 @@ void eliminate(World& w, int i, bool frozen);
 void rankRemainingAndCelebrate(World& w);
 int nearestActive(const World& w, int i, float maxDist);
 void updateWander(Brain& b);
+
+// ------------------------------------------------------------------ social brain (social.cpp)
+void setupSocial(World& w);
+void pickFriends(World& w); // when play starts
+// Fades grudges, keeps the face and chooses a goal now and then. Called before the mode thinks.
+void socialTick(World& w, int i);
+// a struck b on purpose (dash, shove, push): weight 0..1.
+void noteAttack(World& w, int a, int b, float weight);
+// a and b bumped without either attacking.
+void noteBump(World& w, int a, int b, float speed);
+void noteEliminated(World& w, int i);
+// The competitor's victim/rival preference while playing the objective: higher = better target.
+float targetBias(const World& w, int i, int j);
+// True when i would not strike j: its friend or ally (until the opportunist's moment comes).
+bool friendly(const World& w, int i, int j);
+inline bool goalWith(const Brain& a, Goal g) { return a.goal == g && a.goalTarget >= 0; }
 
 // ------------------------------------------------------------------ setup and systems
 void buildWorld(World& w);

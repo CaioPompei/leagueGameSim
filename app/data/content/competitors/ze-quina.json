@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "type": "competitor",
   "id": "ze-quina",
-  "version": 1,
+  "version": 2,
   "authorId": "builtin",
   "name": "Zé Quina",
   "tags": [
@@ -26,13 +26,13 @@
     "accel": 1.1
   },
   "personality": {
-    "aggression": 0.7,
+    "aggression": 0.85,
     "caution": 0.25,
-    "reaction": 0.2,
-    "chaos": 0.4,
+    "reaction": 0.35,
+    "chaos": 0.3,
     "greed": 0.55
   },
   "character": {
-    "archetype": "brigao"
+    "archetype": "bully"
   }
 }

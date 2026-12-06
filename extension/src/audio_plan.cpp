@@ -311,6 +311,33 @@ void Planner::feed(const Event& e) {
 	case EventType::LeadChange:
 		voice(t, a, "taunt", Mood::Angry);
 		break;
+	// Engine v5: how competitors deal with each other. Faces and emotes carry most of it; the
+	// sound only marks the push and the voice reacts.
+	case EventType::Push:
+		if (any_dash_ && t - last_dash_ < kDashGap / 2) break;
+		any_dash_ = true;
+		last_dash_ = t;
+		cue(t, "whoosh", -17.0f, 0.12f, 222, a);
+		voice(t, a, "taunt", Mood::Angry);
+		break;
+	case EventType::Grudge:
+		voice(t, a, "taunt", Mood::Angry);
+		break;
+	case EventType::Taunt:
+	case EventType::Befriend:
+		voice(t, a, "cheer", Mood::Happy);
+		break;
+	case EventType::Panic:
+		cue(t, "whoosh", -11.0f, 0.08f, 223, a);
+		voice(t, a, "hurt", Mood::Scared);
+		break;
+	case EventType::Mourn:
+		voice(t, a, "ko", Mood::Neutral);
+		break;
+	case EventType::Protect:
+	case EventType::Separate:
+	case EventType::Betray:
+	case EventType::Spare:
 	case EventType::MatchStart:
 	case EventType::MatchEnd:
 		break;

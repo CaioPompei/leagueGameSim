@@ -31,6 +31,7 @@ add_library(arena_core STATIC
 	src/systems.cpp
 	src/modes.cpp
 	src/brain.cpp
+	src/social.cpp
 	src/json.cpp
 	src/schema.cpp
 	src/pattern.cpp

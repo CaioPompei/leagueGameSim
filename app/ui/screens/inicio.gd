@@ -1,6 +1,6 @@
 extends Screen
 ## Início: two big cards in thumb reach (blue = Simulação, tomato = Studio), the player's videos,
-## the Pro banner and the tab bar.
+## and the tab bar.
 
 
 func build() -> void:
@@ -36,15 +36,6 @@ func build() -> void:
 		sc.add_child(row)
 		body.add_child(sc)
 
-	var pro := UI.hbox(10)
-	pro.add_child(UI.icon("star", 20))
-	var pl := UI.label("Sem marca d’água e 4K com o Pro", 14, 800)
-	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pro.add_child(pl)
-	var see := UI.button("Ver planos", "TextLink")
-	see.pressed.connect(func(): Nav.go("pro"))
-	pro.add_child(see)
-	body.add_child(UI.sand(pro, 12))
 	set_tabs("inicio")
 
 
